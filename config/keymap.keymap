@@ -114,6 +114,12 @@
             timeout-ms = <40>;
             require-prior-idle-ms = <150>;
         };
+
+        combo_0 {
+            bindings = <&kp MINUS>;
+            key-positions = <36 14>;
+            timeout-ms = <50>;
+        };
     };
 };
 
