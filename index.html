@@ -1379,8 +1379,10 @@ function le32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24
 
 const ZMK_VID = 0x1d50, BOOT_VID = 0x1915;
 let pendingBootResolve = null;
-// Web Serial where it exists (PC); otherwise WebUSB (Android Chrome)
-const useUsb = !('serial' in navigator) && ('usb' in navigator);
+// Web Serial on PC. Android Chrome also has navigator.serial, but it only finds Bluetooth
+// devices (the chooser says "no serial port found"), so Android always uses WebUSB.
+const isAndroid = /Android/i.test(navigator.userAgent) || !!(navigator.userAgentData && navigator.userAgentData.platform === 'Android');
+const useUsb = ('usb' in navigator) && (isAndroid || !('serial' in navigator));
 const vendorOf = (x) => useUsb ? x.vendorId : x.getInfo().usbVendorId;
 const makeLink = (x) => useUsb ? new UsbLink(x) : new SerialLink(x);
 function requestKeyboard(vendors) {
