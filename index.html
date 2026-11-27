@@ -1,0 +1,1715 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>torabo-tsuki Studio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#1f9d55">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: app bar with three tabs (edit / manual / flash); the keyboard plate is drawn from the ZMK physical layout. */
+:root {
+  --bg: #eef1ee; --paper: #f8faf8; --fg: #1d2620; --muted: #5f6d64; --line: #d3dbd5;
+  --cap: #ffffff; --cap-edge: #c9d2cc; --legend: #1f9d55; --hold: #1f9d55; --hold-fg: #ffffff;
+  --mod: #e5ebe7; --ghost: #a9b5ad; --ball: #3fbf5f; --sel: #f2b705; --warn: #b5541c; --ok: #1f9d55;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+  --font-key: "JetBrains Mono", "Consolas", "Menlo", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141a16; --paper: #1a221d; --fg: #e3ebe5; --muted: #95a59a; --line: #2c3a31;
+    --cap: #26302a; --cap-edge: #37453c; --legend: #5fd38a; --hold: #2fa862; --hold-fg: #0d140f;
+    --mod: #1f2823; --ghost: #56665b; --sel: #e0b23a; --warn: #e58a55; --ok: #5fd38a; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.6; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.app { max-width: 1100px; margin: 0 auto; padding-inline: 16px; padding-block: 16px 64px; display: grid; gap: 16px; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.bar h1 { margin: 0; font-size: 22px; }
+.bar h1 small { font-size: 12px; color: var(--muted); font-family: var(--font-key); margin-left: 8px; }
+.tabs { display: flex; gap: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.tabs button { border: 0; background: transparent; padding: 5px 16px; border-radius: 7px; cursor: pointer; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--legend); color: var(--hold-fg); }
+.spacer { flex: 1; }
+.btn { border: 1px solid var(--line); background: var(--paper); border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--legend); }
+.btn.primary { background: var(--legend); border-color: var(--legend); color: var(--hold-fg); }
+.btn.warn { border-color: var(--warn); color: var(--warn); }
+.btn:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--legend); outline-offset: 1px; }
+
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.panel h2 { margin: 0; font-size: 18px; }
+.panel h3 { margin: 0; font-size: 15px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.muted { color: var(--muted); font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--font-key); font-size: 13px; border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 3px 12px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--legend); border-color: var(--legend); color: var(--hold-fg); }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+label.field { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+input[type="text"], input[type="number"], textarea, select { border: 1px solid var(--line); background: var(--cap); border-radius: 6px; padding: 4px 8px; width: 100%; }
+textarea { resize: vertical; min-height: 90px; font-size: 13px; }
+code, .mono { font-family: var(--font-key); font-size: .92em; }
+code { background: var(--mod); padding: 0 5px; border-radius: 4px; }
+.msg { font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--mod); }
+.msg.err { color: var(--warn); }
+
+/* keyboard plate */
+.board-scroll { overflow-x: auto; }
+.board { position: relative; width: 100%; min-width: 560px; aspect-ratio: 1450 / 480; container-type: inline-size; }
+.key {
+  position: absolute; width: calc(100% * 96 / 1450); height: calc(100% * 96 / 480); margin: calc(100% * 2 / 1450);
+  background: var(--cap); border: 1px solid var(--cap-edge); border-bottom-width: 3px; border-radius: 7px;
+  display: grid; place-items: center; text-align: center; padding: 2px; overflow: hidden; user-select: none;
+}
+.key.clickable { cursor: pointer; }
+.key.clickable:hover { border-color: var(--legend); }
+.key.selected { outline: 3px solid var(--sel); outline-offset: 1px; }
+.key .main { font-family: var(--font-key); font-weight: 700; color: var(--legend); font-size: 1.45cqw; line-height: 1.1; white-space: nowrap; }
+.key .main.jp { font-family: var(--font-body); font-size: 1.1cqw; }
+.key .sub { font-size: .8cqw; color: var(--muted); line-height: 1.1; margin-top: 2px; white-space: nowrap; }
+.key.mod { background: var(--mod); }
+.key.mod .main { color: var(--fg); }
+.key.layerkey { background: var(--hold); border-color: var(--hold); }
+.key.layerkey .main, .key.layerkey .sub { color: var(--hold-fg); }
+.key.held { background: transparent; border: 2px dashed var(--hold); }
+.key.held .main { color: var(--hold); font-family: var(--font-body); }
+.key.trans { background: transparent; border: 1px dashed var(--cap-edge); }
+.key.trans .main { color: var(--ghost); font-weight: 500; }
+.key.none { background: transparent; border: 1px dashed var(--line); }
+.key.none .main { color: var(--ghost); }
+.key .pos { position: absolute; top: 1px; left: 3px; font-size: .7cqw; color: var(--ghost); font-family: var(--font-key); }
+.ball { position: absolute; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #a8f0b8, var(--ball) 55%, #1d7a3a); box-shadow: inset 0 -6px 14px rgba(0,0,0,.25); }
+.ball span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1cqw; color: #0b2a14; font-weight: 700; }
+
+/* key picker */
+.picker { display: grid; gap: 10px; }
+.pick-cats { display: flex; flex-wrap: wrap; gap: 4px; }
+.pick-cats button { font-size: 12px; padding: 2px 8px; }
+.pick-grid { display: flex; flex-wrap: wrap; gap: 4px; max-height: 260px; overflow-y: auto; }
+.pick-grid button { min-width: 42px; padding: 3px 6px; font-size: 12px; border: 1px solid var(--line); background: var(--cap); border-radius: 6px; cursor: pointer; }
+.pick-grid button:hover { border-color: var(--legend); }
+.pick-grid button small { display: block; color: var(--muted); font-size: 10px; }
+
+/* manual */
+.manual { display: grid; gap: 20px; }
+.manual header { display: grid; gap: 8px; }
+.eyebrow { font-family: var(--font-key); font-size: 12px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+.manual h1 { font-size: clamp(24px, 4vw, 34px); margin: 0; }
+.manual h2 { font-size: 20px; margin: 0; }
+section.layer { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; }
+.layer-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.layer-num { font-family: var(--font-key); font-size: 12px; color: var(--muted); }
+.how { font-size: 13px; color: var(--legend); border: 1px solid var(--legend); border-radius: 6px; padding: 0 8px; }
+.notes { display: grid; gap: 4px; padding-left: 1.1em; margin: 0; }
+.legend-row { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; color: var(--muted); }
+.sw { display: inline-flex; align-items: center; gap: 6px; }
+.sw i { width: 18px; height: 14px; border-radius: 4px; display: inline-block; border: 1px solid var(--cap-edge); background: var(--cap); }
+.sw i.mod { background: var(--mod); } .sw i.layerkey { background: var(--hold); border-color: var(--hold); }
+.sw i.held { background: transparent; border: 2px dashed var(--hold); } .sw i.trans { background: transparent; border: 1px dashed var(--cap-edge); }
+.flow { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.step { border-left: 3px solid var(--legend); padding: 4px 0 4px 12px; display: grid; gap: 2px; min-width: 0; }
+.step span { font-size: 13px; color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 500; color: var(--muted); font-size: 13px; }
+td.num { font-family: var(--font-key); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* flash */
+.log { font-family: var(--font-key); font-size: 12px; background: var(--cap); border: 1px solid var(--line); border-radius: 8px; padding: 8px; height: 220px; overflow-y: auto; white-space: pre-wrap; }
+.progress { height: 10px; background: var(--mod); border-radius: 999px; overflow: hidden; }
+.progress div { height: 100%; width: 0%; background: var(--legend); transition: width .2s; }
+.status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.side { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 6px; }
+.badge { display: inline-block; font-size: 12px; border-radius: 999px; padding: 0 10px; border: 1px solid currentColor; }
+.badge.need { color: var(--warn); } .badge.same { color: var(--ok); }
+
+[hidden] { display: none !important; }
+
+@page { size: A4 portrait; margin: 12mm; }
+@media print {
+  :root, :root:not([data-theme="light"]) {
+    --bg: #ffffff; --paper: #ffffff; --fg: #111111; --muted: #444444; --line: #bbbbbb;
+    --cap: #ffffff; --cap-edge: #888888; --legend: #0b7a3b; --hold: #0b7a3b; --hold-fg: #ffffff;
+    --mod: #eeeeee; --ghost: #999999; color-scheme: light;
+  }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-size: 10.5pt; line-height: 1.5; }
+  .app { padding: 0; max-width: none; gap: 0; }
+  .bar, .no-print, #tab-edit, #tab-flash { display: none !important; }
+  #tab-manual { display: block !important; }
+  .manual { gap: 10px; }
+  .manual h1 { font-size: 18pt; } .manual h2 { font-size: 13pt; }
+  section.layer, .manual .panel { break-inside: avoid; page-break-inside: avoid; padding: 6px 10px; gap: 4px 12px; border-radius: 6px; }
+  section.layer { grid-template-columns: 66% 1fr; grid-template-areas: "head head" "board notes"; align-items: center; }
+  section.layer .layer-head { grid-area: head; }
+  section.layer .board-scroll { grid-area: board; overflow: visible; }
+  section.layer .notes { grid-area: notes; font-size: 7.5pt; line-height: 1.4; padding-left: 1em; }
+  .board { min-width: 0; }
+  .legend-row { font-size: 8.5pt; }
+  .flow { grid-template-columns: repeat(6, 1fr); } .step span { font-size: 8.5pt; }
+  table { font-size: 9pt; } th, td { padding: 3px 6px; }
+  .manual .notes { gap: 2px; font-size: 9pt; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="bar">
+    <h1>torabo-tsuki Studio<small>LP · S · right ball · ZMK v0.3</small></h1>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-edit" aria-selected="true">キーマップ編集</button>
+      <button role="tab" id="t-manual" aria-selected="false">マニュアル</button>
+      <button role="tab" id="t-flash" aria-selected="false">書き込み</button>
+    </div>
+    <span class="spacer"></span>
+    <span class="muted" id="save-state">自動保存済み</span>
+  </div>
+
+  <!-- ===================== EDIT ===================== -->
+  <div id="tab-edit" class="app" style="padding:0">
+    <div class="panel">
+      <div class="row">
+        <div class="chips" id="layer-chips" role="group" aria-label="レイヤー"></div>
+        <span class="spacer"></span>
+        <button class="btn" id="undo" title="Ctrl+Z">元に戻す</button>
+      </div>
+      <div class="grid2">
+        <div style="display:grid; gap:10px; min-width:0">
+          <div class="board-scroll"><div class="board" id="edit-board"></div></div>
+          <div class="muted">キーをクリックして選ぶ → 右のパネルで割り当てを変更。▽ は下のレイヤーと同じ、点線の空欄は何もしないキー。左上の小さな数字はキー番号。</div>
+          <div class="panel" style="padding:12px">
+            <h3>このレイヤーの説明（マニュアル用）</h3>
+            <div class="row">
+              <label class="field" style="flex:1 1 160px">レイヤー名<input type="text" id="layer-name"></label>
+              <label class="field" style="flex:3 1 260px">入り方<input type="text" id="layer-how"></label>
+            </div>
+            <label class="field">説明（1行に1項目）<textarea id="layer-notes"></textarea></label>
+          </div>
+        </div>
+        <div class="panel" style="padding:12px" id="key-panel">
+          <h3 id="key-title">キーを選んでください</h3>
+          <div id="key-editor" hidden>
+            <div class="picker">
+              <label class="field">今の割り当て（ZMKの書き方）
+                <div class="row" style="flex-wrap:nowrap"><input type="text" id="binding-input" class="mono"><button class="btn primary" id="binding-apply">反映</button></div>
+              </label>
+              <div class="msg" id="binding-msg" hidden></div>
+              <label class="field">マニュアルでの表示名（空なら自動）<input type="text" id="label-input" placeholder="例：戻る"></label>
+              <div class="row">
+                <button class="btn" data-quick="&amp;trans">▽ 下と同じ</button>
+                <button class="btn" data-quick="&amp;none">空き</button>
+              </div>
+              <div class="pick-cats" id="pick-cats"></div>
+              <div class="pick-grid" id="pick-grid"></div>
+              <div class="row">
+                <label class="field" style="flex:1">Shift / Ctrl などと組み合わせる
+                  <select id="combo-mod">
+                    <option value="">なし</option><option value="LS">Shift</option><option value="LC">Ctrl</option>
+                    <option value="LA">Alt</option><option value="LG">Win</option><option value="LC(LS">Ctrl+Shift</option>
+                    <option value="LC(LA">Ctrl+Alt</option><option value="LG(LS">Win+Shift</option>
+                  </select>
+                </label>
+              </div>
+              <div class="muted">組み合わせを選んでから文字・記号を押すと、例えば <code>&amp;kp LS(N8)</code>（JISで「(」）になります。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>トラックボールと親指キーの設定</h2>
+      <div class="row" id="settings-fields"></div>
+      <div class="muted">オートマウス中に押してもMouseレイヤーが切れないキーは、Mouseレイヤーで割り当てがあるキーと修飾キーから自動で決まります：<span class="mono" id="excluded-view"></span></div>
+    </div>
+
+    <div class="panel">
+      <h2>同時押し（コンボ）</h2>
+      <div class="muted">ここに登録したキーを「同時押しの猶予」以内に一緒に押すと、押した順番に関係なく割り当てたキーが出ます。例：Sym（キー36）と G（キー14）→ <code>&amp;kp MINUS</code>。G を Sym より一瞬早く押しても g にならず、ー（-）が出ます。Esc の Q＋W は上の設定欄で変えられます。</div>
+      <div id="combo-list" style="display:grid; gap:8px"></div>
+      <div class="row"><button class="btn" id="combo-add">同時押しを追加</button></div>
+    </div>
+
+    <div class="panel" id="gh-panel">
+      <h2>GitHub でビルド</h2>
+      <div class="msg" id="gh-status">GitHub との接続を確認しています…</div>
+      <div class="panel" id="gh-conflict" hidden style="border-color: var(--warn)">
+        <b>PCとスマホの両方で編集されています。どちらを使いますか？</b>
+        <div class="row">
+          <button class="btn primary" id="conflict-mine">このデバイスの編集を使う（GitHub を上書き）</button>
+          <button class="btn" id="conflict-theirs">GitHub の編集を読み込む</button>
+        </div>
+      </div>
+      <div class="row">
+        <label class="field" style="flex:1 1 260px">コミットのメモ（任意）<input type="text" id="gh-message" placeholder="例：マウスレイヤーを変更"></label>
+        <button class="btn" id="gh-sync" disabled title="ビルドせずに、編集内容だけPC・スマホで共有">同期</button>
+        <button class="btn primary" id="gh-build" disabled>GitHub に送ってビルド</button>
+      </div>
+      <div class="muted">「同期」は編集内容だけをPCとスマホで共有します（ビルドは走りません）。「GitHub に送ってビルド」は同期してから、キーマップをフォークの <code>config/keymap.keymap</code> に保存 → ビルドを待つ → PCなら firmware を「書き込み」タブに読み込みます。ビルドには数分かかります。</div>
+      <div class="log" id="gh-log" style="height:140px" hidden></div>
+      <details class="no-print" id="gh-token-box">
+        <summary class="muted">アクセストークンの設定</summary>
+        <div class="row" style="margin-top:8px">
+          <label class="field" style="flex:1 1 300px">アクセストークン（github_pat_ で始まる文字列）<input type="password" id="gh-token" autocomplete="off" spellcheck="false"></label>
+          <button class="btn primary" id="gh-token-save">保存</button>
+          <button class="btn warn" id="gh-token-del">削除</button>
+        </div>
+        <div class="muted" id="token-note">トークンはこのPCの <code>%LOCALAPPDATA%\torabo-studio\</code> にだけ保存され、ブラウザには残りません。</div>
+      </details>
+    </div>
+
+    <div class="panel">
+      <h2>保存とGitHubへの反映（手動）</h2>
+      <div class="row">
+        <button class="btn primary" id="dl-keymap">keymap.keymap を保存</button>
+        <button class="btn" id="copy-keymap">中身をコピー</button>
+        <a class="btn" id="open-fork" target="_blank" rel="noopener">GitHub の config フォルダを開く</a>
+      </div>
+      <div class="muted">保存したファイルを、フォークの <code>config</code> フォルダに Upload files → Commit。Actions が緑になったら <code>firmware</code> をダウンロードして「書き込み」タブへ。</div>
+      <details class="no-print">
+        <summary class="muted">読み込み・バックアップ</summary>
+        <div class="row" style="margin-top:8px">
+          <label class="btn">keymap.keymap を読み込む<input type="file" id="import-keymap" accept=".keymap,.dtsi,.txt" hidden></label>
+          <button class="btn" id="export-project">プロジェクトを保存 (.json)</button>
+          <label class="btn">プロジェクトを開く<input type="file" id="import-project" accept=".json" hidden></label>
+          <button class="btn warn" id="reset-seed">最初の状態に戻す</button>
+        </div>
+        <label class="field" style="margin-top:8px">フォークの config フォルダのURL<input type="text" id="fork-url"></label>
+      </details>
+      <div class="msg" id="io-msg" hidden></div>
+    </div>
+  </div>
+
+  <!-- ===================== MANUAL ===================== -->
+  <div id="tab-manual" hidden>
+    <div class="row no-print" style="margin-bottom:12px">
+      <span class="muted">記号の表示</span>
+      <div class="tabs" role="group" aria-label="記号の表示">
+        <button id="mode-jis" aria-selected="true">JIS配列のPC</button>
+        <button id="mode-us" aria-selected="false">US配列のPC</button>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn primary" id="print-btn">印刷する（A4）</button>
+    </div>
+    <div class="manual" id="manual"></div>
+  </div>
+
+  <!-- ===================== FLASH ===================== -->
+  <div id="tab-flash" hidden class="app" style="padding:0">
+    <div class="panel" id="secure-warn" hidden>
+      <h2>このままでは書き込めません</h2>
+      <p id="secure-warn-text">USBへの書き込み（Web Serial）は Chrome か Edge でしか使えません。Chrome / Edge で開いても出る場合は、同じフォルダの <code>start_studio.bat</code> から開いてください。</p>
+    </div>
+    <div class="panel">
+      <h2>1. firmware.zip を選ぶ</h2>
+      <div class="row">
+        <button class="btn primary" id="latest-build" hidden>GitHub の最新ビルドを取得</button>
+        <label class="btn">firmware.zip を選ぶ<input type="file" id="zip-input" accept=".zip" hidden></label>
+        <span class="muted" id="zip-name">GitHub Actions でダウンロードしたもの</span>
+      </div>
+      <div class="status-grid" id="fw-status"></div>
+    </div>
+    <div class="panel">
+      <h2>2. 書き込む</h2>
+      <p class="muted" style="margin:0">書き込む側<b>だけ</b>をUSBでPCにつないでください（スイッチはONのままでOK）。ボタンを押すとポートの選択画面が出るので、torabo-tsuki を選びます。途中で通信が切れても、自動で続きから再開します。</p>
+      <div class="row">
+        <button class="btn primary" id="flash-right" disabled>右手（トラックボール側）に書き込む</button>
+        <button class="btn" id="flash-left" disabled>左手に書き込む</button>
+        <button class="btn" id="pick-boot" hidden>ブートローダーのポートを選ぶ</button>
+        <button class="btn warn" id="flash-stop" hidden>中止</button>
+      </div>
+      <div class="progress"><div id="flash-bar"></div></div>
+      <div class="log" id="flash-log" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
+
+<script type="text/plain" id="seed-keymap">
+/ {
+    keymap {
+        compatible = "zmk,keymap";
+        base_layer {
+            display-name = "Base";
+            bindings = <
+&kp Q &kp W &kp E &kp R &kp T &kp Y &kp U &kp I &kp O &kp P
+&kp A &kp S &kp D &kp F &kp G &kp H &kp J &kp K &kp L &kp RET
+&kp Z &kp X &kp C &kp V &kp B &mo NUM &kp CAPS &kp N &kp M &kp COMMA &kp DOT &kp BSPC
+&kp LCTRL &kp LGUI &kp LALT &kp LSHFT &lt SYM INT5 &kp SPACE &kp SPACE &lt FUNC INT4 &none &none &kp TAB &kp FSLH
+            >;
+        };
+        sym_layer {
+            display-name = "Sym";
+            bindings = <
+&kp N1 &kp N2 &kp N3 &kp N4 &kp N5 &kp N6 &kp N7 &kp N8 &kp N9 &kp N0
+&kp LS(COMMA) &kp LBKT &kp LS(DOT) &kp SEMI &kp MINUS &kp EQUAL &kp SQT &kp INT1 &kp RBKT &trans
+&kp LS(N8) &kp LS(N9) &kp LS(RBKT) &kp LS(BSLH) &kp LS(INT3) &trans &kp LS(SEMI) &kp LS(INT1) &kp LS(MINUS) &kp INT3 &kp LS(SQT) &kp DEL
+&trans &trans &trans &trans &trans &trans &kp RSHFT &trans &trans &trans &kp ESC &kp BSLH
+            >;
+        };
+        func_layer {
+            display-name = "Func";
+            bindings = <
+&kp F2 &kp F3 &kp F4 &kp F5 &kp F6 &kp F7 &kp F8 &kp F9 &kp F10 &kp F11
+&kp F1 &kp C_MUTE &kp C_VOL_DN &kp C_VOL_UP &kp LG(LS(S)) &out OUT_TOG &kp HOME &kp PG_UP &kp UP &kp F12
+&bt BT_SEL 0 &bt BT_SEL 1 &bt BT_SEL 2 &bt BT_SEL 3 &bt BT_SEL 4 &trans &bt BT_CLR &kp END &kp PG_DN &kp LEFT &kp DOWN &kp RIGHT
+&trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &kp LG(P) &kp LC(LA(DEL))
+            >;
+        };
+        num_layer {
+            display-name = "Num";
+            bindings = <
+&none &none &none &none &none &kp N7 &kp N8 &kp N9 &kp KP_SLASH &none
+&none &none &none &none &none &kp N4 &kp N5 &kp N6 &kp KP_MULTIPLY &kp RET
+&none &none &none &none &none &trans &none &kp N1 &kp N2 &kp N3 &kp KP_PLUS &kp BSPC
+&trans &trans &trans &trans &trans &trans &kp N0 &kp DOT &none &none &kp LS(MINUS) &kp KP_MINUS
+            >;
+        };
+        mouse_layer {
+            display-name = "Mouse";
+            bindings = <
+&trans &trans &trans &trans &trans &trans &mkp MB4 &mkp MB5 &mo VSCROLL &zoom_hold
+&trans &trans &trans &trans &trans &mo PRECISE &mkp LCLK &mkp MCLK &mkp RCLK &mo SCROLL
+&kp Z &kp X &kp C &kp V &trans &trans &trans &trans &trans &trans &trans &trans
+&trans &trans &trans &trans &trans &trans &tog MOUSE &trans &trans &trans &trans &trans
+            >;
+        };
+        scroll_layer { display-name = "Scroll"; bindings = < &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans >; };
+        precise_layer { display-name = "Precise"; bindings = < &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans >; };
+        zoom_layer { display-name = "Zoom"; bindings = < &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans >; };
+        vscroll_layer { display-name = "VScroll"; bindings = < &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans >; };
+    };
+};
+</script>
+
+<script>
+"use strict";
+/* ============================================================
+ * Model
+ * ============================================================ */
+const NKEYS = 44;
+const NO_SWITCH = new Set([40, 41]); // under the trackball
+// ZMK physical_layout_s: [x, y, rotation(deg), rx, ry] in 1/100 key units
+const POS = [
+  [0,60],[100,25],[200,0],[300,13],[400,25],[950,25],[1050,13],[1150,0],[1250,25],[1350,60],
+  [0,160],[100,125],[200,100],[300,113],[400,125],[950,125],[1050,113],[1150,100],[1250,125],[1350,160],
+  [0,260],[100,225],[200,200],[300,213],[400,225],[500,240],[850,240],[950,225],[1050,213],[1150,200],[1250,225],[1350,260],
+  [0,360],[100,325],[200,300],[315,350],[420,350,10,420,450],[522,371,20,525,470],[828,371,-20,925,470],[930,350,-10,1030,450],[1035,350],[1150,300],[1250,325],[1350,360]
+];
+const ROW_SIZES = [10, 10, 12, 12];
+const LAYER_DEFS = [
+  { id: 'base', define: 'BASE' }, { id: 'sym', define: 'SYM' }, { id: 'func', define: 'FUNC' }, { id: 'num', define: 'NUM' },
+  { id: 'mouse', define: 'MOUSE' }, { id: 'scroll', define: 'SCROLL' }, { id: 'precise', define: 'PRECISE' }, { id: 'zoom', define: 'ZOOM' },
+  { id: 'vscroll', define: 'VSCROLL' },
+];
+const DEFAULT_SETTINGS = {
+  amlTimeout: 1000, amlIdle: 200, ltTapping: 200, ltQuick: 150,
+  scrollDiv: 6, vscrollDiv: 6, zoomDiv: 12, preciseDiv: 3,
+  escPositions: '0 1', escTimeout: 40, escIdle: 150,
+};
+// Extra combos. Sym + G = "-" (JIS: ー while typing kana): catches G pressed just before the Sym thumb.
+const DEFAULT_COMBOS = [{ positions: '36 14', binding: '&kp MINUS', timeout: 50 }];
+const cloneCombos = (c) => c.map(x => Object.assign({}, x));
+const SEED_META = {
+  base: { how: '通常', notes: [
+    '左親指の Sym は短く押すと無変換（IMEオフ）、右親指の Func は短く押すと変換（IMEオン）。長押しはレイヤー切り替え。',
+    'Esc は Q と W の同時押し。',
+    '左の最下段は Ctrl / Win / Alt、親指は外側から Shift / Sym / Space。',
+    '右の小指の列は P → Enter → BSPC → / の順。',
+    'Bの右の ✦ を押している間はテンキー（Num）。右手のNの左は Caps（半角/全角として使用中）。'] },
+  sym: { how: '左親指の Sym を押している間', notes: [
+    'Cornixの L1 と同じ記号配置。BSPC の位置が Delete、Tab の位置が Esc になる。',
+    'コーディング用に、Shift が必要な記号 ( ) { } | < > + _ = * を Shift なしで打てる場所に置いた。',
+    '右親指の Space はこのレイヤーの間だけ Shift。左親指で Sym、右親指で Shift を押して数字キーを押すと ! " # などが出る。'] },
+  func: { how: '右親指の Func を押している間', notes: [
+    '矢印は逆T字。矢印の左に Home / End と PgUp / PgDn。G は範囲を選んでスクリーンショット。',
+    '左手の S / D / F がミュート・音量を下げる・上げる。',
+    'BT 1〜5 は接続先の切り替え（Z〜B）。空いている番号を選ぶとペアリング待ちになる。H は USB と Bluetooth の切り替え。',
+    '右下（/ の位置）は 1キーで Ctrl+Alt+Del。'] },
+  num: { how: '✦ を押している間', notes: ['Cornixの L3 と同じテンキー。0 と . は右親指。', '左手で ✦ を押さえたまま、右手だけで数字を打つ想定。'] },
+  mouse: { how: 'ボールを転がすと自動', notes: [
+    'クリック・スクロール・ズームをしている間は、マウスレイヤーの時間が延びるので切れない。',
+    'Ctrl（左下）と Z / X / C / V を組み合わせても、マウスレイヤーのまま。',
+    '右親指の Space を押すと、スペースは入力せずに Base に戻るだけ。',
+    '▽ のキーを押すと、その文字が入力されて Base に戻る。'] },
+  scroll: { how: 'Mouse レイヤーでスクロールキーを押している間', notes: ['このレイヤーの間はボールがスクロールホイールになる。キーは全部 Mouse レイヤーと同じ。'] },
+  precise: { how: 'Mouse レイヤーで精密キーを押している間', notes: ['押している間、カーソルが遅くなる。細かい範囲選択や、狙った位置のクリックに。'] },
+  zoom: { how: 'Mouse レイヤーでズームキーを押している間', notes: ['押している間は Ctrl が押されたままになり、ボールの上下がホイールになる。上に転がすと拡大、下で縮小。'] },
+  vscroll: { how: 'Mouse レイヤーで縦スクロールキーを押している間', notes: ['ボールの上下だけがスクロールになる。左右の動きは無視するので、縦に読むページで横にずれない。'] },
+};
+const SEED_TIPS = [
+  'Bluetooth：右親指（Func）を押しながら Z X C V B で接続先1〜5を切り替え（空いている番号を選ぶとペアリング待ちになる）。H で USB と Bluetooth を切り替え。つながらないときは左右のスイッチを一度OFF→ON。',
+  'IMEのオン/オフ：Windowsの設定で「無変換＝IMEオフ」「変換＝IMEオン」にしておく（設定 → 時刻と言語 → 言語と地域 → 日本語 → 言語のオプション → Microsoft IME → キーとタッチのカスタマイズ）。',
+  'キーマップを変えるとき：このアプリで編集して keymap.keymap を保存 → フォークの config フォルダにアップロード → Actions の firmware をダウンロード → 「書き込み」タブで書き込む。',
+  'ZMK Studioで変更した場合：その変更がファームウェアのキーマップより優先される。この表のとおりに戻すには、Studioの「Restore Stock Settings」。',
+];
+const DEFAULT_FORK = 'https://github.com/gusan0108-jpg/zmk-keyboard-torabo-tsuki-lp/tree/master/config';
+
+/* ============================================================
+ * Parse / generate keymap.keymap
+ * ============================================================ */
+function tokenizeBindings(text) {
+  return (text.replace(/\/\*[\s\S]*?\*\//g, '').match(/&[^&]+/g) || []).map(t => t.trim().replace(/\s+/g, ' '));
+}
+
+function parseKeymap(text) {
+  const layers = [];
+  for (const def of LAYER_DEFS) {
+    const re = new RegExp(def.id + '_layer\\s*\\{([\\s\\S]*?)bindings\\s*=\\s*<([\\s\\S]*?)>\\s*;', 'm');
+    const m = text.match(re);
+    if (!m) throw new Error(def.id + '_layer が見つかりません');
+    const nm = m[1].match(/display-name\s*=\s*"([^"]*)"/);
+    const keys = tokenizeBindings(m[2]);
+    if (keys.length !== NKEYS) throw new Error(def.id + '_layer のキー数が ' + keys.length + '（44のはず）');
+    layers.push({ id: def.id, define: def.define, name: nm ? nm[1] : def.id, keys });
+  }
+  const s = Object.assign({}, DEFAULT_SETTINGS);
+  const num = (re) => { const m = text.match(re); return m ? Number(m[1]) : undefined; };
+  const set = (k, v) => { if (v !== undefined && !Number.isNaN(v)) s[k] = v; };
+  set('amlIdle', num(/zip_temp_layer\s*\{[\s\S]*?require-prior-idle-ms\s*=\s*<(\d+)>/));
+  set('amlTimeout', num(/&zip_temp_layer\s+MOUSE\s+(\d+)/));
+  set('ltTapping', num(/&lt\s*\{[\s\S]*?tapping-term-ms\s*=\s*<(\d+)>/));
+  set('ltQuick', num(/&lt\s*\{[\s\S]*?quick-tap-ms\s*=\s*<(\d+)>/));
+  set('scrollDiv', num(/[^v]scroller\s*\{[\s\S]*?zip_scroll_scaler\s+1\s+(\d+)/));
+  set('vscrollDiv', num(/vscroller\s*\{[\s\S]*?zip_scroll_scaler\s+1\s+(\d+)/));
+  set('zoomDiv', num(/zoomer\s*\{[\s\S]*?zip_scroll_scaler\s+1\s+(\d+)/));
+  set('preciseDiv', num(/precise\s*\{[\s\S]*?zip_xy_scaler\s+1\s+(\d+)/));
+  const esc = text.match(/esc\s*\{[\s\S]*?key-positions\s*=\s*<([\d\s]+)>/);
+  if (esc) s.escPositions = esc[1].trim().replace(/\s+/g, ' ');
+  set('escTimeout', num(/esc\s*\{[\s\S]*?timeout-ms\s*=\s*<(\d+)>/));
+  set('escIdle', num(/esc\s*\{[\s\S]*?require-prior-idle-ms\s*=\s*<(\d+)>/));
+  const combos = [];
+  const cre = /(\w+)\s*\{\s*bindings\s*=\s*<([^>]*)>;\s*key-positions\s*=\s*<([\d\s]+)>;\s*timeout-ms\s*=\s*<(\d+)>;/g;
+  let cm;
+  while ((cm = cre.exec(text))) {
+    if (cm[1] === 'esc') continue;
+    combos.push({ positions: cm[3].trim().replace(/\s+/g, ' '), binding: cm[2].trim().replace(/\s+/g, ' '), timeout: Number(cm[4]) });
+  }
+  return { layers, settings: s, combos };
+}
+
+const MOD_CODES = new Set(['LCTRL','LCTL','LSHFT','LSHIFT','LALT','LGUI','LWIN','LCMD','LMETA','RCTRL','RCTL','RSHFT','RSHIFT','RALT','RGUI','RWIN']);
+function isModifierBinding(b) { const m = b.match(/^&kp (\w+)$/); return !!m && MOD_CODES.has(m[1]); }
+
+function excludedPositions(state) {
+  const mouse = state.layers[4].keys, base = state.layers[0].keys, out = [];
+  for (let i = 0; i < NKEYS; i++) {
+    if (NO_SWITCH.has(i)) continue;
+    if ((mouse[i] !== '&trans' && mouse[i] !== '&none') || isModifierBinding(base[i])) out.push(i);
+  }
+  return out;
+}
+
+function formatRows(keys) {
+  const rows = []; let i = 0;
+  for (const n of ROW_SIZES) {
+    const row = keys.slice(i, i + n); i += n;
+    const half = n / 2;
+    const fmt = (arr) => arr.map(k => k.padEnd(14)).join(' ').trimEnd();
+    rows.push(fmt(row.slice(0, half)).padEnd(n === 10 ? 80 : 96) + '  ' + fmt(row.slice(half)));
+  }
+  return rows.join('\n');
+}
+
+function generateKeymap(state) {
+  const s = state.settings, L = state.layers;
+  const pos = (b) => { for (let li = 0; li < L.length; li++) { const i = L[li].keys.indexOf(b); if (i >= 0) return i; } return -1; };
+  const scrollPos = L[4].keys.indexOf('&mo SCROLL'), zoomPos = L[4].keys.indexOf('&zoom_hold'), precisePos = L[4].keys.indexOf('&mo PRECISE');
+  const vscrollPos = L[4].keys.indexOf('&mo VSCROLL');
+  const keepAlive = `<&zip_temp_layer MOUSE ${s.amlTimeout}>`;
+  const defines = L.map((l, i) => '#define ' + l.define.padEnd(7) + ' ' + i).join('\n');
+  const layerBlocks = L.map(l => [
+    '        ' + l.id + '_layer {',
+    '            display-name = "' + l.name.replace(/"/g, "'") + '";',
+    '            bindings = <',
+    formatRows(l.keys),
+    '            >;',
+    '        };'].join('\n')).join('\n\n');
+  return `/*
+ * torabo-tsuki LP (S size, right trackball) keymap
+ * Generated by torabo-tsuki Studio. Edit it in the Studio, not by hand.
+ *
+ * Key positions (S layout):
+ *   0  1  2  3  4                    5  6  7  8  9
+ *  10 11 12 13 14                   15 16 17 18 19
+ *  20 21 22 23 24 25             26 27 28 29 30 31
+ *  32 33 34 35 36 37             38 39 40 41 42 43
+ *  35-37: left thumbs, 38-39: right thumbs, 40-41: under the trackball (no switch)
+ */
+
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/bt.h>
+#include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/zmk/outputs.h>
+#include <dt-bindings/zmk/pointing.h>
+#include <input/processors.dtsi>
+#include <dt-bindings/zmk/input_transform.h>
+
+${defines}   /* layer numbers follow the order of the layer nodes below */
+
+/ {
+    chosen {
+        zmk,physical-layout = &physical_layout_s;
+    };
+};
+
+/* Auto mouse layer: moving the ball activates MOUSE for ${s.amlTimeout} ms.
+ * Pressing any key except the excluded ones turns it off immediately.
+ * Excluded = keys bound on the MOUSE layer + modifier keys on the base layer. */
+&zip_temp_layer {
+    require-prior-idle-ms = <${s.amlIdle}>;
+    excluded-positions = <${excludedPositions(state).join(' ')}>;
+};
+
+/* Thumb layer keys: tap = keycode, hold = layer. */
+&lt {
+    flavor = "balanced";
+    tapping-term-ms = <${s.ltTapping}>;
+    quick-tap-ms = <${s.ltQuick}>;
+};
+
+&pointing_listener {
+    input-processors =
+        <&zip_xy_transform (INPUT_TRANSFORM_X_INVERT | INPUT_TRANSFORM_Y_INVERT)>,
+        <&zip_temp_layer MOUSE ${s.amlTimeout}>;
+
+    /* The overrides below replace the base processors, so each one ends with the
+     * temp layer processor to keep the MOUSE layer alive while scrolling or zooming. */
+
+    /* Hold the scroll key (position ${scrollPos}) on the MOUSE layer: ball scrolls. */
+    scroller {
+        layers = <SCROLL>;
+        input-processors =
+            <&zip_xy_transform INPUT_TRANSFORM_X_INVERT>,
+            <&zip_xy_to_scroll_mapper>,
+            <&zip_scroll_scaler 1 ${s.scrollDiv}>,
+            ${keepAlive};
+    };
+
+    /* Hold the vertical scroll key (position ${vscrollPos}) on the MOUSE layer: vertical wheel only. */
+    vscroller {
+        layers = <VSCROLL>;
+        input-processors =
+            <&zip_x_scaler 0 1>,
+            <&zip_xy_transform INPUT_TRANSFORM_X_INVERT>,
+            <&zip_xy_to_scroll_mapper>,
+            <&zip_scroll_scaler 1 ${s.vscrollDiv}>,
+            ${keepAlive};
+    };
+
+    /* Hold the zoom key (position ${zoomPos}) on the MOUSE layer: Ctrl + vertical wheel. */
+    zoomer {
+        layers = <ZOOM>;
+        input-processors =
+            <&zip_x_scaler 0 1>,
+            <&zip_xy_transform INPUT_TRANSFORM_X_INVERT>,
+            <&zip_xy_to_scroll_mapper>,
+            <&zip_scroll_scaler 1 ${s.zoomDiv}>,
+            ${keepAlive};
+    };
+
+    /* Hold the precise key (position ${precisePos}) on the MOUSE layer: slower cursor.
+     * process-next keeps the base processors (direction fix + auto mouse timer) running. */
+    precise {
+        layers = <PRECISE>;
+        input-processors = <&zip_xy_scaler 1 ${s.preciseDiv}>;
+        process-next;
+    };
+};
+
+/* Mouse button clicks (&mkp) also go through an input listener: each click
+ * restarts the auto mouse timer, so repeated clicks never fall back to typing. */
+&mkp_input_listener {
+    input-processors = ${keepAlive};
+};
+
+/ {
+    combos {
+        compatible = "zmk,combos";
+
+        esc {
+            bindings = <&kp ESC>;
+            key-positions = <${s.escPositions}>;
+            timeout-ms = <${s.escTimeout}>;
+            require-prior-idle-ms = <${s.escIdle}>;
+        };
+${(state.combos || []).map((c, i) => `
+        combo_${i} {
+            bindings = <${c.binding}>;
+            key-positions = <${c.positions}>;
+            timeout-ms = <${c.timeout}>;
+        };`).join('\n')}
+    };
+};
+
+/ {
+    macros {
+        zoom_hold: zoom_hold {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            wait-ms = <0>;
+            tap-ms = <0>;
+            bindings
+                = <&macro_press &kp LCTRL &mo ZOOM>
+                , <&macro_pause_for_release>
+                , <&macro_release &mo ZOOM &kp LCTRL>
+                ;
+        };
+    };
+};
+
+/ {
+    keymap {
+        compatible = "zmk,keymap";
+
+${layerBlocks}
+    };
+};
+`;
+}
+
+/* ============================================================
+ * Key labels
+ * ============================================================ */
+const JIS = { // code: [unshifted, shifted]
+  N1:['1','!'],N2:['2','"'],N3:['3','#'],N4:['4','$'],N5:['5','%'],N6:['6','&'],N7:['7',"'"],N8:['8','('],N9:['9',')'],N0:['0','—'],
+  MINUS:['-','='],EQUAL:['^','~'],INT3:['¥','|'],LBKT:['@','`'],RBKT:['[','{'],SEMI:[';','+'],SQT:[':','*'],BSLH:[']','}'],
+  COMMA:[',','<'],DOT:['.','>'],FSLH:['/','?'],INT1:['\\','_'],GRAVE:['半/全','—'],
+};
+const US = {
+  N1:['1','!'],N2:['2','@'],N3:['3','#'],N4:['4','$'],N5:['5','%'],N6:['6','^'],N7:['7','&'],N8:['8','*'],N9:['9','('],N0:['0',')'],
+  MINUS:['-','_'],EQUAL:['=','+'],INT3:['—','—'],LBKT:['[','{'],RBKT:[']','}'],SEMI:[';',':'],SQT:["'",'"'],BSLH:['\\','|'],
+  COMMA:[',','<'],DOT:['.','>'],FSLH:['/','?'],INT1:['—','—'],GRAVE:['`','~'],
+};
+const ALIAS = { NUMBER_1:'N1',NUMBER_2:'N2',NUMBER_3:'N3',NUMBER_4:'N4',NUMBER_5:'N5',NUMBER_6:'N6',NUMBER_7:'N7',NUMBER_8:'N8',NUMBER_9:'N9',NUMBER_0:'N0',
+  LEFT_BRACKET:'LBKT',RIGHT_BRACKET:'RBKT',BACKSLASH:'BSLH',SEMICOLON:'SEMI',SINGLE_QUOTE:'SQT',APOSTROPHE:'SQT',SLASH:'FSLH',PERIOD:'DOT',
+  INTERNATIONAL_1:'INT1',INTERNATIONAL_3:'INT3',INTERNATIONAL_4:'INT4',INTERNATIONAL_5:'INT5',RETURN:'RET',ENTER:'RET',BACKSPACE:'BSPC',
+  DELETE:'DEL',ESCAPE:'ESC',SPC:'SPACE',CAPSLOCK:'CAPS',LSHIFT:'LSHFT',RSHIFT:'RSHFT',LCTL:'LCTRL',RCTL:'RCTRL',LWIN:'LGUI',RWIN:'RGUI',LCMD:'LGUI',
+  PAGE_UP:'PG_UP',PAGE_DOWN:'PG_DN',UP_ARROW:'UP',DOWN_ARROW:'DOWN',LEFT_ARROW:'LEFT',RIGHT_ARROW:'RIGHT',KP_DIVIDE:'KP_SLASH',KP_ASTERISK:'KP_MULTIPLY',KP_SUBTRACT:'KP_MINUS' };
+const PLAIN = {
+  RET:'Enter',BSPC:'⌫',DEL:'Del',ESC:'Esc',TAB:'Tab',SPACE:'Space',CAPS:'Caps',INS:'Ins',PSCRN:'PrtSc',
+  UP:'↑',DOWN:'↓',LEFT:'←',RIGHT:'→',HOME:'Home',END:'End',PG_UP:'PgUp',PG_DN:'PgDn',
+  LCTRL:'Ctrl',RCTRL:'Ctrl',LSHFT:'Shift',RSHFT:'Shift',LALT:'Alt',RALT:'Alt',LGUI:'Win',RGUI:'Win',
+  INT4:'変換',INT5:'無変換',INT2:'かな',LANG1:'かな',LANG2:'英数',
+  C_MUTE:'ミュート',C_VOL_UP:'音量 ＋',C_VOL_DN:'音量 −',C_PP:'再生/停止',C_NEXT:'次の曲',C_PREV:'前の曲',
+  KP_SLASH:'÷',KP_MULTIPLY:'×',KP_PLUS:'+',KP_MINUS:'−',KP_DOT:'.',KP_ENTER:'Enter',
+};
+const MODNAME = { LS:'Shift', RS:'Shift', LC:'Ctrl', RC:'Ctrl', LA:'Alt', RA:'Alt', LG:'Win', RG:'Win' };
+const SUBNAME = { CAPS: 'CAPS', INT1: 'INT1 ろ', INT3: 'INT3', LBKT: 'LBKT', RBKT: 'RBKT', SEMI: 'SEMI', SQT: 'SQT', BSLH: 'BSLH', EQUAL: 'EQUAL', MINUS: 'MINUS' };
+
+function codeLabel(code, mode) {
+  code = ALIAS[code] || code;
+  const table = mode === 'us' ? US : JIS;
+  if (table[code]) return table[code][0];
+  if (/^[A-Z]$/.test(code)) return code;
+  if (/^F\d+$/.test(code)) return code;
+  if (/^KP_N(\d)$/.test(code)) return code.slice(4);
+  return PLAIN[code] || code;
+}
+
+// returns { main, sub, kind }
+function keyLabel(b, mode, state, override) {
+  const L = state ? state.layers : [];
+  const layerName = (ref) => { const i = LAYER_DEFS.findIndex(d => d.define === ref); return i >= 0 && L[i] ? L[i].name : ref; };
+  let r;
+  if (b === '&trans') r = { main: '▽', kind: 'trans' };
+  else if (b === '&none') r = { main: '', kind: 'none' };
+  else {
+    const p = b.split(' ');
+    const beh = p[0], a = p[1], c = p[2];
+    if (beh === '&kp') r = kpLabel(a, mode);
+    else if (beh === '&mo') r = { SCROLL: { main: 'スクロール', sub: '長押し' }, VSCROLL: { main: 'スクロール', sub: '縦だけ・長押し' }, PRECISE: { main: '精密', sub: '長押し' } }[a]
+      ? Object.assign({ kind: 'layerkey' }, { SCROLL: { main: 'スクロール', sub: '長押し' }, VSCROLL: { main: 'スクロール', sub: '縦だけ・長押し' }, PRECISE: { main: '精密', sub: '長押し' } }[a])
+      : { main: layerName(a), sub: '長押し', kind: 'layerkey' };
+    else if (beh === '&lt') r = { main: layerName(a), sub: 'タップ:' + kpLabel(c, mode).main, kind: 'layerkey' };
+    else if (beh === '&tog') r = a === 'MOUSE' ? { main: 'Base', sub: 'に戻る', kind: 'key' } : { main: layerName(a), sub: '切り替え', kind: 'layerkey' };
+    else if (beh === '&to') r = { main: layerName(a), sub: 'へ移動', kind: 'layerkey' };
+    else if (beh === '&sk') r = { main: kpLabel(a, mode).main, sub: '1回だけ', kind: 'mod' };
+    else if (beh === '&mkp') r = { main: { LCLK: '左', MCLK: '中', RCLK: '右', MB4: '戻る', MB5: '進む' }[a] || a, sub: { LCLK: 'クリック', MCLK: 'クリック', RCLK: 'クリック', MB4: 'MB4', MB5: 'MB5' }[a], kind: 'key' };
+    else if (beh === '&bt') r = a === 'BT_SEL' ? { main: 'BT ' + (Number(c) + 1), kind: 'key' } : a === 'BT_CLR' ? { main: 'BT解除', sub: '今の接続先', kind: 'key' } : { main: a.replace('BT_', 'BT '), kind: 'key' };
+    else if (beh === '&out') r = { main: { OUT_TOG: 'USB⇄BLE', OUT_USB: 'USB', OUT_BLE: 'BLE' }[a] || a, sub: a === 'OUT_TOG' ? '切り替え' : '優先', kind: 'key' };
+    else if (beh === '&zoom_hold') r = { main: 'ズーム', sub: '長押し', kind: 'layerkey' };
+    else if (beh === '&bootloader') r = { main: 'Boot', sub: '書き込み', kind: 'key' };
+    else if (beh === '&sys_reset') r = { main: 'Reset', kind: 'key' };
+    else if (beh === '&caps_word') r = { main: 'CapsWord', kind: 'key' };
+    else r = { main: b.replace(/^&/, ''), kind: 'key' };
+  }
+  if (override) r = Object.assign({}, r, { main: override, sub: r.sub && r.kind !== 'layerkey' ? r.sub : r.sub });
+  return r;
+}
+
+function kpLabel(arg, mode) {
+  if (!arg) return { main: '?', kind: 'key' };
+  // modifier functions like LS(N8), LC(LA(DEL)), LG(LS(S))
+  const mods = []; let inner = arg;
+  let m;
+  while ((m = inner.match(/^(LS|RS|LC|RC|LA|RA|LG|RG)\((.*)\)$/))) { mods.push(m[1]); inner = m[2]; }
+  const code = ALIAS[inner] || inner;
+  if (mods.length === 0) {
+    const kind = MOD_CODES.has(code) || MOD_CODES.has(inner) ? 'mod' : 'key';
+    return { main: codeLabel(code, mode), sub: SUBNAME[code] && mode === 'jis' && (JIS[code] || code === 'CAPS') ? SUBNAME[code] : undefined, kind };
+  }
+  if (mods.length === 1 && (mods[0] === 'LS' || mods[0] === 'RS')) {
+    const table = mode === 'us' ? US : JIS;
+    if (table[code]) return { main: table[code][1], sub: 'Shift+' + table[code][0], kind: 'key' };
+    if (/^[A-Z]$/.test(code)) return { main: code, sub: 'Shift', kind: 'key' };
+  }
+  if (arg === 'LG(LS(S))') return { main: 'スクショ', sub: 'Win+Shift+S', kind: 'key' };
+  if (arg === 'LG(P)') return { main: '画面', sub: '複製/拡張 Win+P', kind: 'key' };
+  if (arg === 'LC(LA(DEL))') return { main: 'C+A+Del', sub: '1キーで', kind: 'key' };
+  return { main: mods.map(x => MODNAME[x]).join('+') + '+' + codeLabel(code, mode), kind: 'key' };
+}
+
+/* ============================================================
+ * Picker catalog
+ * ============================================================ */
+const CATALOG = {
+  '文字': 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(c => '&kp ' + c),
+  '数字': ['N1','N2','N3','N4','N5','N6','N7','N8','N9','N0'].map(c => '&kp ' + c),
+  '記号': ['MINUS','EQUAL','INT3','LBKT','RBKT','SEMI','SQT','BSLH','COMMA','DOT','FSLH','INT1','GRAVE'].map(c => '&kp ' + c),
+  'Shift記号': ['N1','N2','N3','N4','N5','N6','N7','N8','N9','MINUS','EQUAL','INT3','LBKT','RBKT','SEMI','SQT','BSLH','COMMA','DOT','FSLH','INT1'].map(c => '&kp LS(' + c + ')'),
+  '編集': ['RET','BSPC','DEL','ESC','TAB','SPACE','CAPS','INS','PSCRN','INT5','INT4','LANG1','LANG2'].map(c => '&kp ' + c),
+  '修飾': ['LCTRL','LSHFT','LALT','LGUI','RCTRL','RSHFT','RALT','RGUI'].map(c => '&kp ' + c).concat(['&sk LSHFT','&sk LCTRL']),
+  '移動': ['UP','DOWN','LEFT','RIGHT','HOME','END','PG_UP','PG_DN'].map(c => '&kp ' + c),
+  'F': Array.from({ length: 12 }, (_, i) => '&kp F' + (i + 1)),
+  'テンキー': ['KP_SLASH','KP_MULTIPLY','KP_MINUS','KP_PLUS','KP_DOT','KP_ENTER'].map(c => '&kp ' + c),
+  'メディア': ['C_MUTE','C_VOL_DN','C_VOL_UP','C_PP','C_PREV','C_NEXT'].map(c => '&kp ' + c),
+  'マウス': ['&mkp LCLK','&mkp MCLK','&mkp RCLK','&mkp MB4','&mkp MB5','&mo SCROLL','&mo VSCROLL','&mo PRECISE','&zoom_hold','&tog MOUSE'],
+  'レイヤー': ['&mo SYM','&mo FUNC','&mo NUM','&lt SYM INT5','&lt FUNC INT4'],
+  '接続': ['&bt BT_SEL 0','&bt BT_SEL 1','&bt BT_SEL 2','&bt BT_SEL 3','&bt BT_SEL 4','&bt BT_CLR','&out OUT_TOG','&out OUT_USB','&out OUT_BLE'],
+  'ショートカット': ['&kp LG(LS(S))','&kp LG(P)','&kp LC(LA(DEL))','&kp LC(Z)','&kp LC(X)','&kp LC(C)','&kp LC(V)','&kp LC(S)','&kp LC(A)','&kp LA(F4)','&kp LG(D)','&bootloader'],
+};
+const KNOWN_BEHAVIORS = new Set(['&kp','&mo','&lt','&tog','&to','&sk','&mkp','&bt','&out','&zoom_hold','&trans','&none','&bootloader','&sys_reset','&caps_word','&mt','&kt','&sl']);
+
+/* ============================================================
+ * State, persistence, undo
+ * ============================================================ */
+const STORE_KEY = 'torabo-studio-v1';
+let state, undoStack = [];
+let currentLayer = 0, selectedKey = -1, pickCat = '文字', mode = 'jis';
+
+function seedState() {
+  const parsed = parseKeymap(document.getElementById('seed-keymap').textContent);
+  parsed.layers.forEach(l => { l.how = SEED_META[l.id].how; l.notes = SEED_META[l.id].notes.slice(); l.labels = {}; });
+  return { version: 1, layers: parsed.layers, settings: parsed.settings, combos: cloneCombos(DEFAULT_COMBOS), tips: SEED_TIPS.slice(), forkUrl: DEFAULT_FORK };
+}
+let loadedFromStorage = false;
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && s.layers && s.layers.length === LAYER_DEFS.length) {
+      if (!Array.isArray(s.combos)) s.combos = cloneCombos(DEFAULT_COMBOS); // older saves: add the Sym+G combo
+      loadedFromStorage = true;
+      return s;
+    }
+  } catch (e) {}
+  return seedState();
+}
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); setSaveState('自動保存済み（未共有の編集あり）'); } catch (e) { setSaveState('保存できません（ブラウザの設定）'); }
+  if (typeof markDirty === 'function') markDirty();
+}
+function setSaveState(t) { document.getElementById('save-state').textContent = t; }
+function pushUndo() { undoStack.push(JSON.stringify(state)); if (undoStack.length > 100) undoStack.shift(); }
+function undo() { if (!undoStack.length) return; state = JSON.parse(undoStack.pop()); save(); renderAll(); }
+
+/* ============================================================
+ * Rendering helpers
+ * ============================================================ */
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+// which keys hold a layer active: { layerIndex: Set(positions) }
+function heldMap() {
+  const out = {}; const L = state.layers;
+  L.forEach((l, li) => l.keys.forEach((b, pos) => {
+    let target = null; const p = b.split(' ');
+    if (p[0] === '&mo' || p[0] === '&lt') target = p[1];
+    if (b === '&zoom_hold') target = 'ZOOM';
+    if (!target) return;
+    const ti = LAYER_DEFS.findIndex(d => d.define === target);
+    if (ti > li) (out[ti] = out[ti] || new Set()).add(pos);
+  }));
+  return out;
+}
+
+function drawBoard(container, layerIndex, opts) {
+  container.textContent = '';
+  const layer = state.layers[layerIndex];
+  const held = heldMap()[layerIndex] || new Set();
+  layer.keys.forEach((b, i) => {
+    if (NO_SWITCH.has(i)) return;
+    let spec = keyLabel(b, opts.mode, state, layer.labels && layer.labels[i]);
+    if (held.has(i) && b === '&trans') spec = { main: '押す', kind: 'held' };
+    const [x, y, rot = 0, rx, ry] = POS[i];
+    const d = el('div', 'key ' + (spec.kind === 'key' ? '' : spec.kind));
+    d.style.left = (x / 1450 * 100) + '%'; d.style.top = (y / 480 * 100) + '%';
+    if (rot) { d.style.transformOrigin = (rx - x) + '% ' + (ry - y) + '%'; d.style.transform = 'rotate(' + rot + 'deg)'; }
+    const inner = el('div');
+    const main = el('div', 'main', spec.main);
+    if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(spec.main) && spec.main.length > 1) main.classList.add('jp');
+    inner.appendChild(main);
+    if (spec.sub) inner.appendChild(el('div', 'sub', spec.sub));
+    d.appendChild(inner);
+    d.title = '#' + i + '  ' + b;
+    if (opts.editable) {
+      d.classList.add('clickable'); d.tabIndex = 0; d.setAttribute('role', 'button');
+      d.setAttribute('aria-label', 'キー' + i + ' ' + spec.main);
+      if (i === selectedKey) d.classList.add('selected');
+      d.appendChild(el('span', 'pos', String(i)));
+      d.addEventListener('click', () => selectKey(i));
+      d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectKey(i); } });
+    }
+    container.appendChild(d);
+  });
+  const ball = el('div', 'ball');
+  ball.style.left = (1052 / 1450 * 100) + '%'; ball.style.top = (300 / 480 * 100) + '%';
+  ball.style.width = (175 / 1450 * 100) + '%'; ball.style.height = (175 / 480 * 100) + '%';
+  ball.appendChild(el('span', null, 'ball'));
+  container.appendChild(ball);
+}
+
+/* ============================================================
+ * Edit tab
+ * ============================================================ */
+function renderChips() {
+  const box = document.getElementById('layer-chips'); box.textContent = '';
+  state.layers.forEach((l, i) => {
+    const b = el('button', 'chip', i + ' ' + l.name);
+    b.setAttribute('aria-pressed', String(i === currentLayer));
+    b.addEventListener('click', () => { currentLayer = i; selectedKey = -1; renderEdit(); });
+    box.appendChild(b);
+  });
+}
+
+function renderEdit() {
+  renderChips();
+  drawBoard(document.getElementById('edit-board'), currentLayer, { mode, editable: true });
+  const l = state.layers[currentLayer];
+  document.getElementById('layer-name').value = l.name;
+  document.getElementById('layer-how').value = l.how || '';
+  document.getElementById('layer-notes').value = (l.notes || []).join('\n');
+  renderKeyPanel();
+  renderSettings();
+  renderCombos();
+  document.getElementById('excluded-view').textContent = excludedPositions(state).join(' ');
+  document.getElementById('fork-url').value = state.forkUrl || DEFAULT_FORK;
+  document.getElementById('open-fork').href = state.forkUrl || DEFAULT_FORK;
+}
+
+function selectKey(i) { selectedKey = i; renderEdit(); document.getElementById('binding-input').focus(); }
+
+function renderKeyPanel() {
+  const ed = document.getElementById('key-editor'), title = document.getElementById('key-title');
+  if (selectedKey < 0) { ed.hidden = true; title.textContent = 'キーを選んでください'; return; }
+  ed.hidden = false;
+  const l = state.layers[currentLayer], b = l.keys[selectedKey];
+  const lab = keyLabel(b, mode, state);
+  title.textContent = l.name + ' レイヤー · キー ' + selectedKey + ' · 今：' + (lab.main || '空き') + (lab.sub ? '（' + lab.sub + '）' : '');
+  document.getElementById('binding-input').value = b;
+  document.getElementById('label-input').value = (l.labels && l.labels[selectedKey]) || '';
+  document.getElementById('binding-msg').hidden = true;
+  const cats = document.getElementById('pick-cats'); cats.textContent = '';
+  Object.keys(CATALOG).forEach(c => {
+    const btn = el('button', 'chip', c); btn.setAttribute('aria-pressed', String(c === pickCat));
+    btn.addEventListener('click', () => { pickCat = c; renderKeyPanel(); });
+    cats.appendChild(btn);
+  });
+  const grid = document.getElementById('pick-grid'); grid.textContent = '';
+  CATALOG[pickCat].forEach(bind => {
+    const lb = keyLabel(bind, mode, state);
+    const btn = el('button'); btn.title = bind;
+    btn.appendChild(document.createTextNode(lb.main || bind));
+    if (lb.sub) btn.appendChild(el('small', null, lb.sub));
+    btn.addEventListener('click', () => {
+      let v = bind;
+      const mod = document.getElementById('combo-mod').value;
+      const m = bind.match(/^&kp (\w+)$/);
+      if (mod && m) v = '&kp ' + mod + '(' + m[1] + ')' + (mod.includes('(') ? ')' : '');
+      setBinding(v);
+    });
+    grid.appendChild(btn);
+  });
+}
+
+function validateBinding(v) {
+  if (!/^&\w+/.test(v)) return '「&」で始まる ZMK の書き方にしてください（例：&kp A）';
+  const beh = v.split(' ')[0];
+  const p = v.split(' ');
+  if (!KNOWN_BEHAVIORS.has(beh)) return 'このアプリが知らない書き方です（' + beh + '）。そのまま使えますが、ビルドで失敗したら直してください。';
+  if (['&mo', '&tog', '&to', '&lt'].includes(beh) && !LAYER_DEFS.some(d => d.define === p[1])) return 'レイヤー名 ' + p[1] + ' がありません（' + LAYER_DEFS.map(d => d.define).join(' / ') + '）';
+  if (beh === '&kp' && !p[1]) return '&kp のあとにキー名が必要です';
+  return null;
+}
+
+function setBinding(v, force) {
+  v = v.trim().replace(/\s+/g, ' ');
+  const msg = document.getElementById('binding-msg');
+  const problem = validateBinding(v);
+  if (problem && !force && !/知らない書き方/.test(problem)) { msg.hidden = false; msg.className = 'msg err'; msg.textContent = problem; return; }
+  pushUndo();
+  state.layers[currentLayer].keys[selectedKey] = v;
+  save(); renderEdit();
+  if (problem) { msg.hidden = false; msg.className = 'msg'; msg.textContent = problem; }
+}
+
+const SETTING_FIELDS = [
+  ['amlTimeout', 'オートマウスが続く時間 (ms)'], ['amlIdle', '打鍵直後に反応しない時間 (ms)'],
+  ['scrollDiv', 'スクロールの遅さ (1/n)'], ['vscrollDiv', '縦スクロールの遅さ (1/n)'], ['zoomDiv', 'ズームの遅さ (1/n)'], ['preciseDiv', '精密モードの遅さ (1/n)'],
+  ['ltTapping', '親指タップ/長押しの判定 (ms)'], ['ltQuick', '連打判定 (ms)'],
+  ['escPositions', 'Esc同時押しのキー番号'], ['escTimeout', 'Esc同時押しの猶予 (ms)'], ['escIdle', 'Esc：打鍵直後に反応しない (ms)'],
+];
+function renderSettings() {
+  const box = document.getElementById('settings-fields');
+  if (box.childElementCount) { SETTING_FIELDS.forEach(([k]) => { const i = document.getElementById('set-' + k); if (document.activeElement !== i) i.value = state.settings[k]; }); return; }
+  SETTING_FIELDS.forEach(([k, label]) => {
+    const f = el('label', 'field'); f.style.flex = '1 1 180px'; f.textContent = label;
+    const inp = el('input'); inp.id = 'set-' + k; inp.type = k === 'escPositions' ? 'text' : 'number'; inp.min = 0; inp.value = state.settings[k];
+    inp.addEventListener('change', () => {
+      pushUndo();
+      if (k === 'escPositions') {
+        const ps = inp.value.trim().split(/\s+/).map(Number);
+        if (ps.length < 2 || ps.some(n => !Number.isInteger(n) || n < 0 || n >= NKEYS)) { inp.value = state.settings[k]; return; }
+        state.settings[k] = ps.join(' ');
+      } else {
+        const n = Math.max(k.endsWith('Div') ? 1 : 0, Math.round(Number(inp.value)));
+        if (Number.isNaN(n)) { inp.value = state.settings[k]; return; }
+        state.settings[k] = n;
+      }
+      save(); renderEdit();
+    });
+    f.appendChild(inp); box.appendChild(f);
+  });
+}
+
+function comboTitle(c) {
+  const keys = c.positions.split(' ').map(p => baseKeyName(Number(p))).join('＋');
+  const out = keyLabel(c.binding, mode, state);
+  return keys + ' → ' + (out.main || c.binding);
+}
+
+function renderCombos() {
+  const box = document.getElementById('combo-list'); box.textContent = '';
+  (state.combos || []).forEach((c, i) => {
+    const row = el('div', 'row'); row.style.alignItems = 'end';
+    row.appendChild(el('b', null, comboTitle(c))).style.flex = '1 1 160px';
+    const field = (label, value, type, apply, width) => {
+      const f = el('label', 'field'); f.style.flex = '0 1 ' + width; f.textContent = label;
+      const inp = el('input'); inp.type = type; inp.value = value; if (type === 'number') inp.min = 10;
+      inp.addEventListener('change', () => {
+        const err = apply(inp.value.trim());
+        if (err) { ioMsg(err, true); renderCombos(); return; }
+        save(); renderCombos();
+      });
+      f.appendChild(inp); row.appendChild(f);
+    };
+    field('キー番号（空白区切り）', c.positions, 'text', v => {
+      const ps = v.split(/\s+/).map(Number);
+      if (ps.length < 2 || ps.some(n => !Number.isInteger(n) || n < 0 || n >= NKEYS || NO_SWITCH.has(n))) return 'キー番号は 0〜43 の中から2つ以上（40・41 は使えません）';
+      pushUndo(); c.positions = ps.join(' ');
+    }, '170px');
+    field('出すキー（ZMKの書き方）', c.binding, 'text', v => {
+      const p = validateBinding(v); if (p && !/知らない書き方/.test(p)) return p;
+      pushUndo(); c.binding = v.replace(/\s+/g, ' ');
+    }, '190px');
+    field('猶予 (ms)', c.timeout, 'number', v => {
+      const n = Math.round(Number(v)); if (!(n >= 10)) return '猶予は 10ms 以上にしてください';
+      pushUndo(); c.timeout = n;
+    }, '90px');
+    const del = el('button', 'btn warn', '削除');
+    del.addEventListener('click', () => { pushUndo(); state.combos.splice(i, 1); save(); renderCombos(); });
+    row.appendChild(del);
+    box.appendChild(row);
+  });
+  if (!(state.combos || []).length) box.appendChild(el('div', 'muted', '登録なし'));
+}
+
+function download(name, text, type) {
+  const blob = new Blob([text], { type: type || 'text/plain' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function ioMsg(t, err) { const m = document.getElementById('io-msg'); m.hidden = false; m.className = 'msg' + (err ? ' err' : ''); m.textContent = t; }
+
+/* ============================================================
+ * Manual tab
+ * ============================================================ */
+function baseKeyName(pos) { const b = state.layers[0].keys[pos]; const l = keyLabel(b, mode, state); return (l.main || '#' + pos).replace(/^▽$/, '#' + pos); }
+function findInLayer(li, binding) { return state.layers[li].keys.indexOf(binding); }
+
+function renderManual() {
+  const root = document.getElementById('manual'); root.textContent = '';
+  const s = state.settings;
+  const head = el('header');
+  head.appendChild(el('div', 'eyebrow', 'torabo-tsuki LP · S size · right trackball · ZMK'));
+  head.appendChild(el('h1', null, 'torabo-tsuki キーマップ'));
+  const lead = el('p', 'muted', '全' + state.layers.length + 'レイヤーの早見表。torabo-tsuki Studio で自動生成。図は実際のキー位置と親指キーの角度どおり。');
+  lead.style.margin = '0'; head.appendChild(lead);
+  const lg = el('div', 'legend-row');
+  [['', '文字・記号'], ['mod', '修飾キー'], ['layerkey', '押している間レイヤー切替'], ['held', 'このレイヤーで押し続けているキー'], ['trans', '▽ 下のレイヤーと同じ']].forEach(([c, t]) => {
+    const sw = el('span', 'sw'); sw.appendChild(el('i', c)); sw.appendChild(document.createTextNode(t)); lg.appendChild(sw);
+  });
+  head.appendChild(lg);
+  root.appendChild(head);
+
+  state.layers.forEach((l, i) => {
+    const sec = el('section', 'layer');
+    const h = el('div', 'layer-head');
+    h.appendChild(el('span', 'layer-num', 'LAYER ' + i));
+    h.appendChild(el('h2', null, l.name));
+    if (l.how) h.appendChild(el('span', 'how', l.how));
+    sec.appendChild(h);
+    const sc = el('div', 'board-scroll'); const b = el('div', 'board');
+    b.setAttribute('role', 'img'); b.setAttribute('aria-label', l.name + ' レイヤーのキー配置');
+    drawBoard(b, i, { mode, editable: false });
+    sc.appendChild(b); sec.appendChild(sc);
+    const ul = el('ul', 'notes');
+    (l.notes || []).filter(n => n.trim()).forEach(n => ul.appendChild(el('li', null, n)));
+    sec.appendChild(ul);
+    root.appendChild(sec);
+  });
+
+  // auto mouse section, generated from the mouse layer
+  const am = el('section', 'panel'); am.appendChild(el('h2', null, 'オートマウスの動き'));
+  const flow = el('div', 'flow');
+  const step = (t, d) => { const s1 = el('div', 'step'); s1.appendChild(el('b', null, t)); s1.appendChild(el('span', null, d)); flow.appendChild(s1); };
+  const at = (bind) => { const p = findInLayer(4, bind); return p >= 0 ? baseKeyName(p) : null; };
+  step('ボールを転がす', '自動で Mouse レイヤーに切り替わる。');
+  const clicks = ['&mkp LCLK', '&mkp MCLK', '&mkp RCLK'].map(at);
+  if (clicks.every(Boolean)) step(clicks.join(' / ') + ' でクリック', '左・中・右クリック。' + (at('&mkp MB4') ? at('&mkp MB4') + ' / ' + at('&mkp MB5') + ' で戻る・進む。' : ''));
+  if (at('&mo SCROLL')) step(at('&mo SCROLL') + ' を押したまま転がす', 'スクロールになる（縦・横とも）。');
+  if (at('&mo VSCROLL')) step(at('&mo VSCROLL') + ' を押したまま転がす', '上下だけスクロール（左右は無視）。');
+  if (at('&zoom_hold')) step(at('&zoom_hold') + ' を押したまま上下に転がす', '拡大・縮小（Ctrl+ホイール）。');
+  if (at('&mo PRECISE')) step(at('&mo PRECISE') + ' を押したまま転がす', 'カーソルが 1/' + s.preciseDiv + ' の速さに（精密モード）。');
+  const tg = findInLayer(4, '&tog MOUSE');
+  step((s.amlTimeout / 1000) + '秒止める・文字キー' + (tg >= 0 ? '・右 ' + baseKeyName(tg) : ''), 'Base に戻る。文字キーはそのまま入力される' + (tg >= 0 ? '。' + baseKeyName(tg) + ' は戻るだけで入力されない。' : '。'));
+  am.appendChild(flow);
+  const exNames = excludedPositions(state).map(baseKeyName);
+  const exl = el('ul', 'notes');
+  exl.appendChild(el('li', null, 'マウスレイヤー中に押しても切れないキー：' + exNames.join('・') + '。'));
+  exl.appendChild(el('li', null, 'キーを打ってから ' + (s.amlIdle / 1000) + ' 秒以内はボールに触れても切り替わらない（誤爆防止）。'));
+  am.appendChild(exl);
+  const tbl = el('table');
+  tbl.innerHTML = '<thead><tr><th>設定</th><th>今の値</th><th>変えると</th></tr></thead>';
+  const tb = el('tbody');
+  [['マウスレイヤーが続く時間', s.amlTimeout + ' ms', '短くすると早く戻る。クリックが間に合わないなら長く。'],
+   ['直前のキー入力からの待ち時間', s.amlIdle + ' ms', '長くするほど誤爆しにくいが、打鍵直後のマウス操作が遅れる。'],
+   ['スクロールの速さ', '1/' + s.scrollDiv, '数字を小さくすると速く、大きくすると遅くなる。'],
+   ['縦スクロールの速さ', '1/' + s.vscrollDiv, '同じく、小さくすると速くなる。'],
+   ['ズームの速さ', '1/' + s.zoomDiv, '同じく、小さくすると速く拡大・縮小する。'],
+   ['精密モードの速さ', '1/' + s.preciseDiv, '大きくするほど遅く、細かく動く。'],
+   ['親指キーのタップ/長押しの判定', s.ltTapping + ' ms', 'これより長く押すと長押し（レイヤー）。'],
+  ].forEach(r => { const tr = el('tr'); tr.appendChild(el('td', null, r[0])); tr.appendChild(el('td', 'num', r[1])); tr.appendChild(el('td', null, r[2])); tb.appendChild(tr); });
+  tbl.appendChild(tb);
+  const tw = el('div', 'board-scroll'); tw.appendChild(tbl); am.appendChild(tw);
+  root.appendChild(am);
+
+  const tips = el('section', 'panel'); tips.appendChild(el('h2', null, '覚えておくと便利なこと'));
+  const escKeys = s.escPositions.split(' ').map(p => baseKeyName(Number(p))).join(' と ');
+  const tl = el('ul', 'notes');
+  tl.appendChild(el('li', null, 'Esc：' + escKeys + ' を同時に押す（打鍵直後の ' + (s.escIdle / 1000) + ' 秒は反応しない）。'));
+  (state.combos || []).forEach(c => tl.appendChild(el('li', null, '同時押し：' + comboTitle(c) + '（押す順番はどちらが先でもよい）。')));
+  (state.tips || []).filter(t => t.trim()).forEach(t => tl.appendChild(el('li', null, t)));
+  tips.appendChild(tl);
+  const ta = el('textarea', 'no-print'); ta.value = (state.tips || []).join('\n'); ta.setAttribute('aria-label', '便利メモを編集（1行に1項目）');
+  ta.addEventListener('change', () => { pushUndo(); state.tips = ta.value.split('\n'); save(); renderManual(); });
+  const lab = el('label', 'field no-print', '便利メモを編集（1行に1項目）'); lab.appendChild(ta); tips.appendChild(lab);
+  root.appendChild(tips);
+}
+
+/* ============================================================
+ * Flash tab: zip, uf2, Secure DFU over Web Serial
+ * ============================================================ */
+const flashLog = (t) => { const lg = document.getElementById('flash-log'); lg.textContent += t + '\n'; lg.scrollTop = lg.scrollHeight; };
+const setBar = (f) => { document.getElementById('flash-bar').style.width = Math.round(f * 100) + '%'; };
+let flashAbort = false;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let firmware = { right: null, left: null };
+
+async function unzip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), files = {};
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('zip ファイルではないようです');
+  const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('zip の目次が壊れています');
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const lho = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + xlen + clen;
+    const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true);
+    const data = u8.subarray(start, start + csize);
+    if (method === 0) files[name] = data.slice();
+    else if (method === 8) files[name] = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  }
+  return files;
+}
+
+function uf2ToBin(u8) {
+  if (u8.length % 512) throw new Error('uf2 のサイズが不正です');
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); const blocks = [];
+  for (let off = 0; off < u8.length; off += 512) {
+    if (dv.getUint32(off, true) !== 0x0A324655 || dv.getUint32(off + 4, true) !== 0x9E5D5157) throw new Error('uf2 ではありません');
+    const flags = dv.getUint32(off + 8, true), addr = dv.getUint32(off + 12, true), size = dv.getUint32(off + 16, true);
+    if (flags & 1) continue;
+    blocks.push([addr, u8.subarray(off + 32, off + 32 + size)]);
+  }
+  const lo = Math.min(...blocks.map(b => b[0])), hi = Math.max(...blocks.map(b => b[0] + b[1].length));
+  if (lo !== 0x26000) throw new Error('開始アドレスが想定外です（0x' + lo.toString(16) + '）');
+  const img = new Uint8Array(hi - lo).fill(0xff);
+  blocks.forEach(([a, d]) => img.set(d, a - lo));
+  return img;
+}
+
+async function sha256(u8) { return new Uint8Array(await crypto.subtle.digest('SHA-256', u8)); }
+const hex = (u8) => Array.from(u8, b => b.toString(16).padStart(2, '0')).join('');
+
+// protobuf init packet, unsigned + debug, identical to the official BMP packages
+function varint(n) { const out = []; do { let b = n % 128; n = Math.floor(n / 128); out.push(n ? b | 0x80 : b); } while (n); return out; }
+const fv = (num, val) => [...varint(num << 3), ...varint(val)];
+const fb = (num, bytes) => [...varint((num << 3) | 2), ...varint(bytes.length), ...bytes];
+async function buildInitPacket(img) {
+  const h = Array.from(await sha256(img)).reverse();
+  const hashMsg = [...fv(1, 3), ...fb(2, h)];
+  const bootVal = [...fv(1, 1), ...fb(2, [])];
+  const init = [...fv(1, 0xFFFFFFFF), ...fv(2, 52), ...fb(3, varint(0xA9)), ...fv(4, 0), ...fv(5, 0), ...fv(6, 0), ...fv(7, img.length), ...fb(8, hashMsg), ...fv(9, 1), ...fb(10, bootVal)];
+  const command = [...fv(1, 1), ...fb(2, init)];
+  return new Uint8Array(fb(1, command));
+}
+
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8, crc = 0) { crc = ~crc >>> 0; for (let i = 0; i < u8.length; i++) crc = CRC_TABLE[(crc ^ u8[i]) & 0xff] ^ (crc >>> 8); return (~crc) >>> 0; }
+
+async function loadZip(file) {
+  const files = await unzip(await file.arrayBuffer());
+  const find = (part) => Object.keys(files).find(n => n.endsWith('torabo_tsuki_lp_' + part + '.uf2'));
+  const out = {};
+  for (const side of ['right', 'left']) {
+    const name = find(side === 'right' ? 'right_central' : 'left_peripheral');
+    if (!name) throw new Error((side === 'right' ? 'right_central' : 'left_peripheral') + '.uf2 が zip に入っていません');
+    const img = uf2ToBin(files[name]);
+    out[side] = { name, img, hash: hex(await sha256(img)) };
+  }
+  return out;
+}
+
+function lastFlashed() { try { return JSON.parse(localStorage.getItem('torabo-studio-flashed') || '{}'); } catch (e) { return {}; } }
+function rememberFlashed(side, hash) { try { const f = lastFlashed(); f[side] = hash; localStorage.setItem('torabo-studio-flashed', JSON.stringify(f)); } catch (e) {} }
+
+function renderFwStatus() {
+  const box = document.getElementById('fw-status'); box.textContent = '';
+  if (!firmware.right) return;
+  const prev = lastFlashed();
+  const names = state.layers.map(l => l.name);
+  const txt = new TextDecoder('latin1').decode(firmware.right.img);
+  const missing = names.filter(n => !txt.includes(n + '\0'));
+  for (const side of ['right', 'left']) {
+    const fw = firmware[side], card = el('div', 'side');
+    card.appendChild(el('h3', null, side === 'right' ? '右手（central）' : '左手（peripheral）'));
+    card.appendChild(el('div', 'muted mono', fw.name + ' · ' + (fw.img.length / 1024).toFixed(0) + ' KB'));
+    const same = prev[side] === fw.hash;
+    const badge = el('span', 'badge ' + (same ? 'same' : 'need'), same ? '前回書き込んだものと同じ：書き込み不要' : (prev[side] ? '前回と違う：書き込みが必要' : '書き込み記録なし：書き込みをおすすめ'));
+    card.appendChild(badge);
+    if (side === 'right') card.appendChild(el('div', 'muted', missing.length ? '⚠ このアプリのレイヤー名（' + missing.join(', ') + '）が見つかりません。古いビルドかも。' : 'このアプリのレイヤー名がすべて入っています。'));
+    box.appendChild(card);
+  }
+  document.getElementById('flash-right').disabled = false;
+  document.getElementById('flash-left').disabled = false;
+}
+
+class Dfu {
+  constructor(port) { this.port = port; this.rx = []; this.waiters = []; }
+  async open() {
+    await this.port.open({ baudRate: 115200, bufferSize: 65536 });
+    this.reader = this.port.readable.getReader(); this.writer = this.port.writable.getWriter();
+    this.reading = (async () => { try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; for (const b of value) this.rx.push(b); this.wake(); } } catch (e) {} })();
+  }
+  wake() { const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
+  async close() {
+    try { await Promise.race([this.reader.cancel(), sleep(1000)]); } catch (e) {}
+    try { this.reader.releaseLock(); } catch (e) {}
+    try { await Promise.race([this.writer.abort(), sleep(1000)]); } catch (e) {}
+    try { this.writer.releaseLock(); } catch (e) {}
+    try { await Promise.race([this.port.close(), sleep(2000)]); } catch (e) {}
+  }
+  async send(payload) {
+    const out = [];
+    for (const x of payload) { if (x === 0xC0) out.push(0xDB, 0xDC); else if (x === 0xDB) out.push(0xDB, 0xDD); else out.push(x); }
+    out.push(0xC0);
+    const pkt = new Uint8Array(out);
+    for (let i = 0; i < pkt.length; i += 128) {
+      const ok = await Promise.race([this.writer.write(pkt.subarray(i, i + 128)).then(() => true), sleep(5000).then(() => false)]);
+      if (!ok) throw new Error('Write timeout');
+      await sleep(5);
+    }
+  }
+  async recv(opcode, timeout) {
+    const t0 = Date.now();
+    for (;;) {
+      const i = this.rx.indexOf(0xC0);
+      if (i >= 0) {
+        const raw = this.rx.splice(0, i + 1); raw.pop();
+        if (raw.length) {
+          const dec = []; let esc = false;
+          for (const x of raw) { if (esc) { dec.push(x === 0xDC ? 0xC0 : 0xDB); esc = false; } else if (x === 0xDB) esc = true; else dec.push(x); }
+          if (dec.length >= 3 && dec[0] === 0x60 && dec[1] === opcode) {
+            if (dec[2] !== 1) throw new Error('opcode ' + opcode + ' failed: result ' + dec[2]);
+            return new Uint8Array(dec.slice(3));
+          }
+        }
+        continue;
+      }
+      const left = timeout - (Date.now() - t0);
+      if (left <= 0) throw new Error('no response to opcode ' + opcode);
+      await Promise.race([new Promise(r => this.waiters.push(r)), sleep(Math.min(left, 100))]);
+    }
+  }
+  async cmd(payload, timeout = 3000) { await this.send(payload); return this.recv(payload[0], timeout); }
+  u32(arr) { return new DataView(arr.buffer, arr.byteOffset).getUint32(0, true); }
+  async select(type) { const r = await this.cmd(new Uint8Array([6, type])); const dv = new DataView(r.buffer); return [dv.getUint32(0, true), dv.getUint32(4, true), dv.getUint32(8, true)]; }
+  async stream(data, crc, offset) {
+    for (let i = 0; i < data.length; i += 1024) {
+      const chunk = data.subarray(i, i + 1024); const p = new Uint8Array(chunk.length + 1); p[0] = 8; p.set(chunk, 1);
+      await this.send(p); crc = crc32(chunk, crc); offset += chunk.length;
+    }
+    const r = await this.cmd(new Uint8Array([3])); const dv = new DataView(r.buffer);
+    const dOff = dv.getUint32(0, true), dCrc = dv.getUint32(4, true);
+    if (dOff !== offset || dCrc !== crc) throw new Error('CRC/offset mismatch');
+    return crc;
+  }
+  async flash(init, firm, boundaryOk, onProgress) {
+    await this.cmd(new Uint8Array([2, 0]));
+    const mtu = new DataView((await this.cmd(new Uint8Array([7]))).buffer).getUint16(0, true);
+    if (mtu !== 2051) throw new Error('BMP のブートローダーではないようです (MTU ' + mtu + ')');
+    const sendInit = async () => {
+      await this.cmd(new Uint8Array([1, 1, ...le32(init.length)]));
+      await this.stream(init, 0, 0); await this.cmd(new Uint8Array([4]), 10000);
+      flashLog('init packet accepted');
+    };
+    let [max, off, dcrc] = await this.select(1);
+    if (off === init.length && dcrc === crc32(init)) flashLog('init packet already on device, resuming'); else await sendInit();
+    [max, off, dcrc] = await this.select(2);
+    let start = 0;
+    if (off && off <= firm.length && dcrc === crc32(firm.subarray(0, off))) { start = off - (off % max); flashLog('resuming from ' + start); }
+    else if (off && off % max && boundaryOk) { start = off - (off % max); flashLog('partial object bad, resuming from ' + start); }
+    else if (off) { flashLog('device data does not match; restarting'); await sendInit(); [max, off] = await this.select(2); if (off) throw new Error('offset still ' + off); }
+    let crc = crc32(firm.subarray(0, start));
+    onProgress(start / firm.length);
+    for (let idx = start; idx < firm.length; idx += max) {
+      if (this.shouldStop && this.shouldStop()) throw new Error('中止しました');
+      const chunk = firm.subarray(idx, idx + max);
+      await this.cmd(new Uint8Array([1, 2, ...le32(chunk.length)]), 10000);
+      crc = await this.stream(chunk, crc, idx);
+      await this.cmd(new Uint8Array([4]), 10000);
+      onProgress(Math.min(idx + max, firm.length) / firm.length);
+    }
+  }
+}
+function le32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; }
+
+const ZMK_VID = 0x1d50, BOOT_VID = 0x1915;
+let pendingBootResolve = null;
+
+async function findBootPort() {
+  for (let i = 0; i < 16; i++) {
+    const ports = await navigator.serial.getPorts();
+    const p = ports.find(x => x.getInfo().usbVendorId === BOOT_VID);
+    if (p) return p;
+    await sleep(500);
+  }
+  return null;
+}
+async function askBootPort() {
+  const btn = document.getElementById('pick-boot'); btn.hidden = false;
+  flashLog('→ 「ブートローダーのポートを選ぶ」を押して、表示された機器を選んでください');
+  return new Promise(resolve => { pendingBootResolve = resolve; });
+}
+
+async function flashSide(side) {
+  const fw = firmware[side]; if (!fw) return;
+  const buttons = ['flash-right', 'flash-left'].map(id => document.getElementById(id));
+  buttons.forEach(b => b.disabled = true);
+  flashAbort = false; document.getElementById('flash-stop').hidden = false;
+  document.getElementById('flash-log').textContent = ''; setBar(0);
+  try {
+    flashLog((side === 'right' ? '右手' : '左手') + ' に ' + fw.name + ' を書き込みます');
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: ZMK_VID }, { usbVendorId: BOOT_VID }] });
+    let boot = port;
+    if (port.getInfo().usbVendorId === ZMK_VID) {
+      flashLog('キーボードをブートローダーに切り替えています…');
+      await port.open({ baudRate: 1200 }); await sleep(500); await port.close();
+      await sleep(3000);
+      boot = await findBootPort();
+      if (!boot) boot = await askBootPort();
+    }
+    const init = await buildInitPacket(fw.img);
+    // Never give up on our own: like the Python flasher, repeating always gets there in the end.
+    // Rounds without progress only lengthen the wait before the next try; the user can press 中止.
+    const SLOW_HINT = 15;
+    let boundaryOk = true, best = 0, stalls = 0, hinted = false;
+    const progress = (f) => { if (f > best) best = f; setBar(f); };
+    for (let attempt = 1; ; attempt++) {
+      if (flashAbort) throw new Error('中止しました');
+      const before = best;
+      const d = new Dfu(boot);
+      d.shouldStop = () => flashAbort;
+      try {
+        await d.open();
+        await d.flash(init, fw.img, boundaryOk, progress);
+        await d.close();
+        setBar(1); rememberFlashed(side, fw.hash);
+        flashLog('✅ 書き込み完了（再開 ' + (attempt - 1) + ' 回）。キーボードとして再起動します。'); renderFwStatus();
+        return;
+      } catch (e) {
+        await d.close();
+        if (flashAbort) throw new Error('中止しました');
+        stalls = best > before ? 0 : stalls + 1;
+        if (stalls >= SLOW_HINT && !hinted) {
+          hinted = true;
+          flashLog('⏳ 時間がかかっていますが、このまま続けます。ずっと進まないときは「中止」→ ケーブルや書き込む側（右手/左手）を確認してください。');
+        }
+        // Windows keeps retrying the bootloader's USB drive for tens of seconds after a stall;
+        // reconnecting during that only fails again, so back off generously.
+        const wait = Math.min(5000 + stalls * 3000, 30000);
+        flashLog('再開 ' + attempt + ' 回目（' + Math.round(best * 100) + '% まで済み）: ' + e.message + ' — ' + (wait / 1000) + '秒後に続きから');
+        boundaryOk = !/CRC\/offset mismatch/.test(e.message);
+        await sleep(wait);
+        const again = await findBootPort();
+        boot = again || await askBootPort();
+        if (!boot) throw new Error('中止しました');
+      }
+    }
+  } catch (e) {
+    flashLog('中止：' + e.message + (/中止しました/.test(e.message) ? '（キーボードはブートローダーのまま。もう一度書き込めば続きから再開します）' : ''));
+  } finally {
+    buttons.forEach(b => b.disabled = !firmware.right);
+    document.getElementById('pick-boot').hidden = true;
+    document.getElementById('flash-stop').hidden = true;
+  }
+}
+
+/* ============================================================
+ * GitHub: PC goes through studio_server.py, the phone (GitHub Pages) calls the API directly.
+ * The project (layers, notes, combos, settings) is shared through studio/project.json on the fork.
+ * ============================================================ */
+const hasServer = location.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const onPhoneSite = location.hostname.endsWith('github.io');
+const TOKEN_KEY = 'torabo-studio-token', SYNC_KEY = 'torabo-studio-sync';
+const PROJECT_PATH = 'studio/project.json';
+let ghBranch = 'master';
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, Object.assign({}, opts, { headers: Object.assign({ 'X-Studio': '1', 'Content-Type': 'application/json' }, opts.headers || {}) }));
+  if ((res.headers.get('Content-Type') || '').includes('application/zip')) return res.blob();
+  const j = await res.json().catch(() => ({ error: 'サーバーの応答が読めません' }));
+  if (!res.ok || j.error) { const e = new Error(j.error || res.status); e.status = j.status || res.status; throw e; }
+  return j;
+}
+const ghLog = (t) => { const l = document.getElementById('gh-log'); l.hidden = false; l.textContent += t + '\n'; l.scrollTop = l.scrollHeight; };
+const forkParam = () => 'fork=' + encodeURIComponent(state.forkUrl || DEFAULT_FORK);
+const forkRepo = () => { const m = (state.forkUrl || DEFAULT_FORK).match(/github\.com\/([^/]+)\/([^/?#]+)/); return m ? m[1] + '/' + m[2] : ''; };
+function phoneToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+function ghErrorText(code, msg) {
+  const hints = { 401: 'トークンが正しくないか、期限切れです。', 403: 'トークンの権限が足りません（Contents の書き込み / Actions の読み取り）。', 404: '見つかりません。トークンの対象リポジトリとフォークのURLを確認してください。' };
+  return ('GitHub ' + code + ': ' + (hints[code] || '') + ' ' + (msg || '')).trim();
+}
+
+// One GitHub REST call. Errors carry .status (404 = file not there yet).
+async function gh(method, path, body) {
+  if (hasServer) return api('/api/gh/proxy', { method: 'POST', body: JSON.stringify({ method, path, body }) });
+  const token = phoneToken();
+  if (!token) { const e = new Error('アクセストークンが未設定です'); e.status = 401; throw e; }
+  const headers = { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28' };
+  if (body) headers['Content-Type'] = 'application/json';
+  const res = await fetch('https://api.github.com' + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(ghErrorText(res.status, j.message)); e.status = res.status; throw e; }
+  return j;
+}
+function b64encode(text) {
+  const bytes = new TextEncoder().encode(text); let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const b64decode = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), c => c.charCodeAt(0)));
+async function getFile(path) {
+  try { const f = await gh('GET', '/repos/' + forkRepo() + '/contents/' + path + '?ref=' + ghBranch); return { sha: f.sha, text: b64decode(f.content) }; }
+  catch (e) { if (e.status === 404) return null; throw e; }
+}
+async function putFile(path, text, sha, message) {
+  const body = { message, content: b64encode(text), branch: ghBranch };
+  if (sha) body.sha = sha;
+  const r = await gh('PUT', '/repos/' + forkRepo() + '/contents/' + path, body);
+  return { commit: r.commit.sha, sha: r.content.sha };
+}
+
+/* ---- project sync (PC <-> phone) ---- */
+function syncMeta() { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || null; } catch (e) { return null; } }
+function setSyncMeta(m) { try { localStorage.setItem(SYNC_KEY, JSON.stringify(m)); } catch (e) {} }
+function markDirty() { const m = syncMeta() || { sha: null }; m.dirty = true; setSyncMeta(m); }
+function validProject(s) { return s && Array.isArray(s.layers) && s.layers.length === LAYER_DEFS.length; }
+function adoptRemote(remote) {
+  const s = JSON.parse(remote.text);
+  if (!validProject(s)) throw new Error('GitHub 上の project.json の形式が違います');
+  if (!Array.isArray(s.combos)) s.combos = [];
+  pushUndo(); state = s;
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+  setSyncMeta({ sha: remote.sha, dirty: false });
+  renderAll(); setSaveState('GitHub と同期済み');
+}
+async function uploadProject(remoteSha) {
+  const r = await putFile(PROJECT_PATH, JSON.stringify(state, null, 1), remoteSha, 'Update Studio project [skip ci]');
+  setSyncMeta({ sha: r.sha, dirty: false }); setSaveState('GitHub と同期済み');
+}
+function showConflict(remote) {
+  const box = document.getElementById('gh-conflict'); box.hidden = false;
+  document.getElementById('conflict-mine').onclick = async () => { box.hidden = true; try { await uploadProject(remote.sha); ioMsg('このデバイスの編集で GitHub を更新しました。'); } catch (e) { ioMsg('同期できませんでした：' + e.message, true); } };
+  document.getElementById('conflict-theirs').onclick = () => { box.hidden = true; try { adoptRemote(remote); ioMsg('GitHub の編集を読み込みました（「元に戻す」で戻せます）。'); } catch (e) { ioMsg(e.message, true); } };
+}
+// auto = on startup: only ever reads. Explicit sync may upload.
+async function syncProject(auto) {
+  const meta = syncMeta() || { sha: null, dirty: true };
+  const remote = await getFile(PROJECT_PATH);
+  if (!remote) {
+    if (auto) { setSaveState('GitHub にまだ共有されていません'); return 'none'; }
+    await uploadProject(undefined); return 'uploaded';
+  }
+  if (remote.sha === meta.sha) {
+    if (meta.dirty && !auto) { await uploadProject(remote.sha); return 'uploaded'; }
+    setSaveState(meta.dirty ? '自動保存済み（未共有の編集あり）' : 'GitHub と同期済み'); return 'same';
+  }
+  if (!meta.dirty) { adoptRemote(remote); if (auto) ioMsg('ほかのデバイスでの編集を GitHub から読み込みました。'); return 'pulled'; }
+  showConflict(remote); return 'conflict';
+}
+
+async function refreshGhStatus() {
+  const st = document.getElementById('gh-status'), btn = document.getElementById('gh-build'), sync = document.getElementById('gh-sync');
+  btn.disabled = true; sync.disabled = true; st.className = 'msg';
+  if (!hasServer && !onPhoneSite) { st.className = 'msg err'; st.textContent = 'start_studio.bat（PC）か、GitHub Pages のURL（スマホ）から開くと使えます。'; return; }
+  try {
+    if (hasServer) {
+      const s = await api('/api/gh/status?' + forkParam());
+      if (!s.token) { st.textContent = 'アクセストークンが未設定です。下の「アクセストークンの設定」から保存してください。'; document.getElementById('gh-token-box').open = true; return; }
+    } else if (!phoneToken()) {
+      st.textContent = 'アクセストークンが未設定です。下の「アクセストークンの設定」から保存してください。'; document.getElementById('gh-token-box').open = true; return;
+    }
+    const info = await gh('GET', '/repos/' + forkRepo());
+    ghBranch = info.default_branch || 'master';
+    if (!(info.permissions && info.permissions.push)) { st.className = 'msg err'; st.textContent = info.full_name + ' に書き込む権限がありません。トークンの Contents を Read and write にしてください。'; return; }
+    st.textContent = '✔ ' + info.full_name + '（' + ghBranch + ' ブランチ）に接続できます。';
+    btn.disabled = false; sync.disabled = false;
+    const r = await syncProject(true);
+    if (r === 'none') st.textContent += ' 編集内容はまだ共有されていません（PCで「同期」を押すと共有されます）。';
+  } catch (e) { st.className = 'msg err'; st.textContent = '接続できません：' + e.message; }
+}
+
+async function ghBuild() {
+  const btn = document.getElementById('gh-build'); btn.disabled = true;
+  document.getElementById('gh-log').textContent = '';
+  try {
+    ghLog('編集内容を GitHub と同期しています…');
+    const r = await syncProject(false);
+    if (r === 'conflict') { ghLog('ほかのデバイスでも編集されています。上の「どちらを使うか」を選んでから、もう一度押してください。'); return; }
+    if (r === 'pulled') { ghLog('ほかのデバイスの編集を読み込みました。内容を確認してから、もう一度押してください。'); return; }
+    if (hasServer) {
+      try { await api('/api/keymap/save', { method: 'POST', body: JSON.stringify({ content: generateKeymap(state) }) }); ghLog('手元の zmk-config/config/keymap.keymap も更新しました。'); } catch (e) { ghLog('（手元のファイルは更新できませんでした：' + e.message + '）'); }
+    }
+    ghLog('keymap.keymap を GitHub に送っています…');
+    const old = await getFile('config/keymap.keymap');
+    const c = await putFile('config/keymap.keymap', generateKeymap(state), old && old.sha, document.getElementById('gh-message').value.trim() || 'Update keymap from torabo-tsuki Studio');
+    ghLog('Commit しました：' + c.commit.slice(0, 7));
+    let run = null; const t0 = Date.now();
+    while (Date.now() - t0 < 20 * 60 * 1000) {
+      await sleep(run ? 15000 : 5000);
+      const runs = (await gh('GET', '/repos/' + forkRepo() + '/actions/runs?head_sha=' + c.commit + '&per_page=5')).workflow_runs || [];
+      run = runs[0] || null;
+      const mins = Math.floor((Date.now() - t0) / 60000), secs = Math.floor((Date.now() - t0) / 1000) % 60;
+      if (!run) { ghLog('ビルドの開始を待っています… ' + mins + '分' + secs + '秒'); continue; }
+      if (run.status !== 'completed') { ghLog('ビルド中（' + run.status + '）… ' + mins + '分' + secs + '秒'); continue; }
+      if (run.conclusion !== 'success') {
+        const jobs = (await gh('GET', '/repos/' + forkRepo() + '/actions/runs/' + run.id + '/jobs?per_page=50')).jobs || [];
+        const failed = jobs.filter(j => j.conclusion === 'failure').map(j => j.name + ' → ' + (j.steps || []).filter(s => s.conclusion === 'failure').map(s => s.name).join(', '));
+        ghLog('❌ ビルドが失敗しました：' + failed.join(' / '));
+        ghLog('詳しいログ：' + run.html_url);
+        return;
+      }
+      if (!hasServer) { ghLog('✅ ビルド成功。書き込みはPCで：アプリの「書き込み」タブ →「GitHub の最新ビルドを取得」。'); return; }
+      ghLog('✅ ビルド成功。firmware をダウンロードしています…');
+      await fetchFirmware(run.id, c.commit.slice(0, 7));
+      ghLog('「書き込み」タブに読み込みました（studio/builds にも保存）。');
+      showTab('flash');
+      return;
+    }
+    ghLog('20分たってもビルドが終わりませんでした。GitHub の Actions を確認してください。');
+  } catch (e) { ghLog('中止：' + e.message); }
+  finally { btn.disabled = false; }
+}
+
+async function fetchFirmware(runId, label) {
+  const blob = await api('/api/gh/firmware?' + forkParam() + '&run=' + runId);
+  firmware = await loadZip(blob); renderFwStatus();
+  document.getElementById('zip-name').textContent = 'GitHub のビルド（' + label + '）';
+}
+
+// PC: pick up a build that was started from the phone
+async function fetchLatestBuild() {
+  const msg = document.getElementById('zip-name');
+  try {
+    msg.textContent = 'GitHub の最新ビルドを探しています…';
+    const runs = (await gh('GET', '/repos/' + forkRepo() + '/actions/runs?branch=' + ghBranch + '&status=success&per_page=1')).workflow_runs || [];
+    if (!runs.length) { msg.textContent = '成功したビルドが見つかりません'; return; }
+    await fetchFirmware(runs[0].id, runs[0].head_sha.slice(0, 7) + '・' + new Date(runs[0].updated_at).toLocaleString());
+  } catch (e) { msg.textContent = '取得できませんでした：' + e.message; }
+}
+
+/* ============================================================
+ * Wiring
+ * ============================================================ */
+function showTab(name) {
+  ['edit', 'manual', 'flash'].forEach(t => {
+    document.getElementById('tab-' + t).hidden = t !== name;
+    document.getElementById('t-' + t).setAttribute('aria-selected', String(t === name));
+  });
+  if (name === 'manual') renderManual();
+  try { localStorage.setItem('torabo-studio-tab', name); } catch (e) {}
+}
+function renderAll() { renderEdit(); if (!document.getElementById('tab-manual').hidden) renderManual(); }
+
+function init() {
+  state = load();
+  ['edit', 'manual', 'flash'].forEach(t => document.getElementById('t-' + t).addEventListener('click', () => showTab(t)));
+  document.getElementById('undo').addEventListener('click', undo);
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); undo(); }
+  });
+  document.getElementById('binding-apply').addEventListener('click', () => setBinding(document.getElementById('binding-input').value));
+  document.getElementById('binding-input').addEventListener('keydown', e => { if (e.key === 'Enter') setBinding(e.target.value); });
+  document.querySelectorAll('[data-quick]').forEach(b => b.addEventListener('click', () => setBinding(b.dataset.quick)));
+  document.getElementById('label-input').addEventListener('change', e => {
+    pushUndo(); const l = state.layers[currentLayer]; l.labels = l.labels || {};
+    if (e.target.value.trim()) l.labels[selectedKey] = e.target.value.trim(); else delete l.labels[selectedKey];
+    save(); renderEdit();
+  });
+  document.getElementById('layer-name').addEventListener('change', e => { pushUndo(); state.layers[currentLayer].name = e.target.value.trim() || state.layers[currentLayer].define; save(); renderEdit(); });
+  document.getElementById('layer-how').addEventListener('change', e => { pushUndo(); state.layers[currentLayer].how = e.target.value; save(); });
+  document.getElementById('layer-notes').addEventListener('change', e => { pushUndo(); state.layers[currentLayer].notes = e.target.value.split('\n'); save(); });
+  document.getElementById('dl-keymap').addEventListener('click', async () => {
+    download('keymap.keymap', generateKeymap(state));
+    let local = '';
+    if (hasServer) { try { await api('/api/keymap/save', { method: 'POST', body: JSON.stringify({ content: generateKeymap(state) }) }); local = '手元の zmk-config/config/keymap.keymap も更新しました。'; } catch (e) {} }
+    ioMsg('keymap.keymap を保存しました。' + local + 'フォークの config フォルダにアップロードしてください。');
+  });
+  document.getElementById('copy-keymap').addEventListener('click', () => {
+    navigator.clipboard.writeText(generateKeymap(state)).then(() => ioMsg('コピーしました。'), () => ioMsg('コピーできませんでした。「保存」を使ってください。', true));
+  });
+  document.getElementById('fork-url').addEventListener('change', e => { state.forkUrl = e.target.value.trim() || DEFAULT_FORK; save(); renderEdit(); refreshGhStatus(); });
+  document.getElementById('gh-build').addEventListener('click', ghBuild);
+  document.getElementById('combo-add').addEventListener('click', () => {
+    pushUndo(); state.combos = state.combos || [];
+    state.combos.push({ positions: '0 10', binding: '&kp ESC', timeout: 50 });
+    save(); renderCombos(); ioMsg('同時押しを追加しました。キー番号と出すキーを書き換えてください。');
+  });
+  document.getElementById('gh-token-save').addEventListener('click', async () => {
+    const inp = document.getElementById('gh-token'); const v = inp.value.trim(); inp.value = '';
+    if (!v) return;
+    if (hasServer) { try { await api('/api/gh/token', { method: 'POST', body: JSON.stringify({ token: v }) }); } catch (e) { ioMsg('保存できませんでした：' + e.message, true); } }
+    else { try { localStorage.setItem(TOKEN_KEY, v); } catch (e) { ioMsg('このブラウザには保存できません', true); } }
+    refreshGhStatus();
+  });
+  document.getElementById('gh-token-del').addEventListener('click', async () => {
+    if (hasServer) { try { await api('/api/gh/token', { method: 'POST', body: JSON.stringify({ token: '' }) }); } catch (e) {} }
+    else { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+    refreshGhStatus();
+  });
+  document.getElementById('gh-sync').addEventListener('click', async () => {
+    const b = document.getElementById('gh-sync'); b.disabled = true;
+    try {
+      const r = await syncProject(false);
+      ioMsg({ uploaded: '編集内容を GitHub に共有しました。', pulled: 'ほかのデバイスの編集を読み込みました。', same: 'すでに同期済みです。', conflict: '両方で編集されています。上でどちらを使うか選んでください。' }[r] || '同期しました。');
+    } catch (e) { ioMsg('同期できませんでした：' + e.message, true); }
+    finally { b.disabled = false; }
+  });
+  document.getElementById('latest-build').addEventListener('click', fetchLatestBuild);
+  if (!hasServer) {
+    document.getElementById('token-note').textContent = 'トークンはこのスマホ（このブラウザ）の中にだけ保存されます。スマホをなくしたときは GitHub の設定からトークンを削除してください。';
+    document.getElementById('secure-warn-text').textContent = 'スマホからの書き込みは、まだ対応していません。ビルドまではスマホでできるので、書き込みはPCのアプリの「書き込み」タブ →「GitHub の最新ビルドを取得」で行ってください。';
+  } else {
+    document.getElementById('latest-build').hidden = false;
+  }
+  if (!syncMeta()) setSyncMeta({ sha: null, dirty: loadedFromStorage });
+  document.getElementById('export-project').addEventListener('click', () => download('torabo_studio_project.json', JSON.stringify(state, null, 2), 'application/json'));
+  document.getElementById('import-project').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const s = JSON.parse(await f.text()); if (!s.layers || s.layers.length !== LAYER_DEFS.length) throw new Error('形式が違います（レイヤー数が合いません）'); if (!Array.isArray(s.combos)) s.combos = []; pushUndo(); state = s; save(); renderAll(); ioMsg('プロジェクトを開きました。'); }
+    catch (err) { ioMsg('開けませんでした：' + err.message, true); }
+    e.target.value = '';
+  });
+  document.getElementById('import-keymap').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const parsed = parseKeymap(await f.text()); pushUndo();
+      parsed.layers.forEach((l, i) => { const old = state.layers[i]; state.layers[i] = Object.assign({}, old, { keys: l.keys, name: l.name }); });
+      state.settings = parsed.settings; state.combos = parsed.combos; save(); renderAll(); ioMsg('keymap.keymap を読み込みました（説明文と表示名はそのまま）。');
+    } catch (err) { ioMsg('読み込めませんでした：' + err.message, true); }
+    e.target.value = '';
+  });
+  document.getElementById('reset-seed').addEventListener('click', () => {
+    const b = document.getElementById('reset-seed');
+    if (b.dataset.armed) { pushUndo(); state = seedState(); save(); renderAll(); ioMsg('最初の状態に戻しました（「元に戻す」で取り消せます）。'); delete b.dataset.armed; b.textContent = '最初の状態に戻す'; }
+    else { b.dataset.armed = '1'; b.textContent = 'もう一度押すと戻します'; setTimeout(() => { delete b.dataset.armed; b.textContent = '最初の状態に戻す'; }, 4000); }
+  });
+  document.getElementById('mode-jis').addEventListener('click', () => setMode('jis'));
+  document.getElementById('mode-us').addEventListener('click', () => setMode('us'));
+  document.getElementById('print-btn').addEventListener('click', () => window.print());
+  window.addEventListener('beforeprint', () => { if (document.getElementById('tab-manual').hidden) renderManual(); });
+
+  // flash
+  if (!('serial' in navigator) || !window.isSecureContext) document.getElementById('secure-warn').hidden = false;
+  document.getElementById('zip-input').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    document.getElementById('zip-name').textContent = f.name;
+    try { firmware = await loadZip(f); renderFwStatus(); }
+    catch (err) { document.getElementById('fw-status').textContent = '読み込めませんでした：' + err.message; }
+    e.target.value = '';
+  });
+  document.getElementById('flash-stop').addEventListener('click', () => {
+    flashAbort = true; flashLog('中止しています…');
+    if (pendingBootResolve) { pendingBootResolve(null); pendingBootResolve = null; }
+  });
+  document.getElementById('flash-right').addEventListener('click', () => flashSide('right'));
+  document.getElementById('flash-left').addEventListener('click', () => flashSide('left'));
+  document.getElementById('pick-boot').addEventListener('click', async () => {
+    try {
+      const p = await navigator.serial.requestPort({ filters: [{ usbVendorId: BOOT_VID }] });
+      document.getElementById('pick-boot').hidden = true;
+      if (pendingBootResolve) { pendingBootResolve(p); pendingBootResolve = null; }
+    } catch (e) { flashLog('ポートが選ばれませんでした'); }
+  });
+
+  renderEdit();
+  renderManual(); // always ready, so Ctrl+P from any tab prints the manual
+  refreshGhStatus();
+  let tab = 'edit'; try { tab = localStorage.getItem('torabo-studio-tab') || 'edit'; } catch (e) {}
+  showTab(tab);
+}
+function setMode(m) {
+  mode = m;
+  document.getElementById('mode-jis').setAttribute('aria-selected', String(m === 'jis'));
+  document.getElementById('mode-us').setAttribute('aria-selected', String(m === 'us'));
+  renderAll(); renderManual();
+}
+init();
+</script>
+</body>
+</html>
