@@ -322,7 +322,8 @@ td.num { font-family: var(--font-key); font-variant-numeric: tabular-nums; white
     </div>
     <div class="panel">
       <h2>2. 書き込む</h2>
-      <p class="muted" style="margin:0">書き込む側<b>だけ</b>をUSBでPCにつないでください（スイッチはONのままでOK）。ボタンを押すとポートの選択画面が出るので、torabo-tsuki を選びます。途中で通信が切れても、自動で続きから再開します。</p>
+      <p class="muted" style="margin:0">書き込む側<b>だけ</b>をUSBでPC（またはスマホ）につないでください（スイッチはONのままでOK）。ボタンを押すと機器の選択画面が出るので、torabo-tsuki を選びます。途中で通信が切れても、自動で続きから再開します。</p>
+      <p class="msg" id="usb-note" hidden>スマホでは：USB-C ケーブルでキーボードとスマホを直接つなぎます。途中で「ブートローダーを選ぶ」ボタンが出たら押して、もう一度機器を選んでください（キーボードが書き込み用の状態に切り替わるため）。スマホが「USBドライブをフォーマット」などと聞いてきても、<b>フォーマットはしないで</b>閉じてください。</p>
       <div class="row">
         <button class="btn primary" id="flash-right" disabled>右手（トラックボール側）に書き込む</button>
         <button class="btn" id="flash-left" disabled>左手に書き込む</button>
@@ -1228,14 +1229,16 @@ function renderFwStatus() {
   document.getElementById('flash-left').disabled = false;
 }
 
-class Dfu {
-  constructor(port) { this.port = port; this.rx = []; this.waiters = []; }
-  async open() {
+/* Two ways to reach the keyboard's USB serial port:
+ * SerialLink = Web Serial (PC Chrome/Edge), UsbLink = WebUSB talking CDC-ACM by hand (Android Chrome). */
+class SerialLink {
+  constructor(port) { this.port = port; }
+  async open(onBytes) {
     await this.port.open({ baudRate: 115200, bufferSize: 65536 });
     this.reader = this.port.readable.getReader(); this.writer = this.port.writable.getWriter();
-    this.reading = (async () => { try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; for (const b of value) this.rx.push(b); this.wake(); } } catch (e) {} })();
+    (async () => { try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; onBytes(value); } } catch (e) {} })();
   }
-  wake() { const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
+  write(u8) { return this.writer.write(u8); }
   async close() {
     try { await Promise.race([this.reader.cancel(), sleep(1000)]); } catch (e) {}
     try { this.reader.releaseLock(); } catch (e) {}
@@ -1243,13 +1246,69 @@ class Dfu {
     try { this.writer.releaseLock(); } catch (e) {}
     try { await Promise.race([this.port.close(), sleep(2000)]); } catch (e) {}
   }
+  async touch1200() { await this.port.open({ baudRate: 1200 }); await sleep(500); await this.port.close(); }
+}
+
+class UsbLink {
+  constructor(dev) { this.dev = dev; }
+  async setup() {
+    const d = this.dev;
+    if (!d.opened) await d.open();
+    if (!d.configuration) await d.selectConfiguration(1);
+    const ifs = d.configuration.interfaces;
+    const comm = ifs.find(i => i.alternates[0].interfaceClass === 0x02);
+    const data = ifs.find(i => i.alternates[0].interfaceClass === 0x0A);
+    if (!data) throw new Error('シリアル（CDC）の口が見つかりません');
+    this.commIf = comm ? comm.interfaceNumber : data.interfaceNumber;
+    const eps = data.alternates[0].endpoints;
+    this.inEp = eps.find(e => e.direction === 'in' && e.type === 'bulk').endpointNumber;
+    this.outEp = eps.find(e => e.direction === 'out' && e.type === 'bulk').endpointNumber;
+    if (comm) { try { await d.claimInterface(comm.interfaceNumber); } catch (e) {} }
+    await d.claimInterface(data.interfaceNumber);
+    this.dataIf = data.interfaceNumber;
+  }
+  ctrl(request, value, data) {
+    return this.dev.controlTransferOut({ requestType: 'class', recipient: 'interface', request, value, index: this.commIf }, data);
+  }
+  lineCoding(baud) { return this.ctrl(0x20, 0, new Uint8Array([...le32(baud), 0, 0, 8])); }   // SET_LINE_CODING 8N1
+  lineState(dtr, rts) { return this.ctrl(0x22, (dtr ? 1 : 0) | (rts ? 2 : 0)); }             // SET_CONTROL_LINE_STATE
+  async open(onBytes) {
+    await this.setup();
+    await this.lineCoding(115200); await this.lineState(true, true);
+    this.running = true;
+    (async () => {
+      while (this.running) {
+        try { const r = await this.dev.transferIn(this.inEp, 512); if (r.data && r.data.byteLength) onBytes(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength)); }
+        catch (e) { break; }
+      }
+    })();
+  }
+  async write(u8) { const r = await this.dev.transferOut(this.outEp, u8); if (r.status !== 'ok') throw new Error('USB write ' + r.status); }
+  async close() {
+    this.running = false;
+    try { await Promise.race([this.dev.releaseInterface(this.dataIf), sleep(1000)]); } catch (e) {}
+    try { await Promise.race([this.dev.close(), sleep(2000)]); } catch (e) {}
+  }
+  async touch1200() {
+    await this.setup();
+    await this.lineCoding(1200); await this.lineState(true, false); await sleep(100);
+    try { await this.lineState(false, false); } catch (e) {}  // the keyboard may already be gone
+    await sleep(300); try { await this.dev.close(); } catch (e) {}
+  }
+}
+
+class Dfu {
+  constructor(link) { this.link = link; this.rx = []; this.waiters = []; }
+  async open() { await this.link.open(bytes => { for (const b of bytes) this.rx.push(b); this.wake(); }); }
+  wake() { const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
+  async close() { await this.link.close(); }
   async send(payload) {
     const out = [];
     for (const x of payload) { if (x === 0xC0) out.push(0xDB, 0xDC); else if (x === 0xDB) out.push(0xDB, 0xDD); else out.push(x); }
     out.push(0xC0);
     const pkt = new Uint8Array(out);
     for (let i = 0; i < pkt.length; i += 128) {
-      const ok = await Promise.race([this.writer.write(pkt.subarray(i, i + 128)).then(() => true), sleep(5000).then(() => false)]);
+      const ok = await Promise.race([this.link.write(pkt.subarray(i, i + 128)).then(() => true), sleep(5000).then(() => false)]);
       if (!ok) throw new Error('Write timeout');
       await sleep(5);
     }
@@ -1320,11 +1379,19 @@ function le32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24
 
 const ZMK_VID = 0x1d50, BOOT_VID = 0x1915;
 let pendingBootResolve = null;
+// Web Serial where it exists (PC); otherwise WebUSB (Android Chrome)
+const useUsb = !('serial' in navigator) && ('usb' in navigator);
+const vendorOf = (x) => useUsb ? x.vendorId : x.getInfo().usbVendorId;
+const makeLink = (x) => useUsb ? new UsbLink(x) : new SerialLink(x);
+function requestKeyboard(vendors) {
+  return useUsb ? navigator.usb.requestDevice({ filters: vendors.map(v => ({ vendorId: v })) })
+                : navigator.serial.requestPort({ filters: vendors.map(v => ({ usbVendorId: v })) });
+}
 
 async function findBootPort() {
   for (let i = 0; i < 16; i++) {
-    const ports = await navigator.serial.getPorts();
-    const p = ports.find(x => x.getInfo().usbVendorId === BOOT_VID);
+    const ports = useUsb ? await navigator.usb.getDevices() : await navigator.serial.getPorts();
+    const p = ports.find(x => vendorOf(x) === BOOT_VID);
     if (p) return p;
     await sleep(500);
   }
@@ -1344,11 +1411,11 @@ async function flashSide(side) {
   document.getElementById('flash-log').textContent = ''; setBar(0);
   try {
     flashLog((side === 'right' ? '右手' : '左手') + ' に ' + fw.name + ' を書き込みます');
-    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: ZMK_VID }, { usbVendorId: BOOT_VID }] });
+    const port = await requestKeyboard([ZMK_VID, BOOT_VID]);
     let boot = port;
-    if (port.getInfo().usbVendorId === ZMK_VID) {
+    if (vendorOf(port) === ZMK_VID) {
       flashLog('キーボードをブートローダーに切り替えています…');
-      await port.open({ baudRate: 1200 }); await sleep(500); await port.close();
+      await makeLink(port).touch1200();
       await sleep(3000);
       boot = await findBootPort();
       if (!boot) boot = await askBootPort();
@@ -1362,7 +1429,7 @@ async function flashSide(side) {
     for (let attempt = 1; ; attempt++) {
       if (flashAbort) throw new Error('中止しました');
       const before = best;
-      const d = new Dfu(boot);
+      const d = new Dfu(makeLink(boot));
       d.shouldStop = () => flashAbort;
       try {
         await d.open();
@@ -1544,10 +1611,9 @@ async function ghBuild() {
         ghLog('詳しいログ：' + run.html_url);
         return;
       }
-      if (!hasServer) { ghLog('✅ ビルド成功。書き込みはPCで：アプリの「書き込み」タブ →「GitHub の最新ビルドを取得」。'); return; }
       ghLog('✅ ビルド成功。firmware をダウンロードしています…');
       await fetchFirmware(run.id, c.commit.slice(0, 7));
-      ghLog('「書き込み」タブに読み込みました（studio/builds にも保存）。');
+      ghLog('「書き込み」タブに読み込みました' + (hasServer ? '（studio/builds にも保存）。' : '。'));
       showTab('flash');
       return;
     }
@@ -1557,7 +1623,17 @@ async function ghBuild() {
 }
 
 async function fetchFirmware(runId, label) {
-  const blob = await api('/api/gh/firmware?' + forkParam() + '&run=' + runId);
+  let blob;
+  if (hasServer) blob = await api('/api/gh/firmware?' + forkParam() + '&run=' + runId);
+  else {
+    // phone: GitHub answers with a redirect to a storage URL that allows browser downloads
+    const arts = (await gh('GET', '/repos/' + forkRepo() + '/actions/runs/' + runId + '/artifacts')).artifacts || [];
+    const art = arts.find(a => a.name === 'firmware');
+    if (!art) throw new Error('firmware が見つかりません');
+    const res = await fetch('https://api.github.com/repos/' + forkRepo() + '/actions/artifacts/' + art.id + '/zip', { headers: { Authorization: 'Bearer ' + phoneToken() } });
+    if (!res.ok) throw new Error('firmware をダウンロードできませんでした（' + res.status + '）');
+    blob = await res.blob();
+  }
   firmware = await loadZip(blob); renderFwStatus();
   document.getElementById('zip-name').textContent = 'GitHub のビルド（' + label + '）';
 }
@@ -1643,10 +1719,10 @@ function init() {
   document.getElementById('latest-build').addEventListener('click', fetchLatestBuild);
   if (!hasServer) {
     document.getElementById('token-note').textContent = 'トークンはこのスマホ（このブラウザ）の中にだけ保存されます。スマホをなくしたときは GitHub の設定からトークンを削除してください。';
-    document.getElementById('secure-warn-text').textContent = 'スマホからの書き込みは、まだ対応していません。ビルドまではスマホでできるので、書き込みはPCのアプリの「書き込み」タブ →「GitHub の最新ビルドを取得」で行ってください。';
-  } else {
-    document.getElementById('latest-build').hidden = false;
+    document.getElementById('secure-warn-text').textContent = 'このブラウザはUSBへの書き込みに対応していません。Android は Chrome で開いてください（iPhone は書き込みできないので、PCのアプリで「GitHub の最新ビルドを取得」→ 書き込み）。';
   }
+  if (hasServer || onPhoneSite) document.getElementById('latest-build').hidden = false;
+  if (useUsb) document.getElementById('usb-note').hidden = false;
   if (!syncMeta()) setSyncMeta({ sha: null, dirty: loadedFromStorage });
   document.getElementById('export-project').addEventListener('click', () => download('torabo_studio_project.json', JSON.stringify(state, null, 2), 'application/json'));
   document.getElementById('import-project').addEventListener('change', async e => {
@@ -1675,7 +1751,7 @@ function init() {
   window.addEventListener('beforeprint', () => { if (document.getElementById('tab-manual').hidden) renderManual(); });
 
   // flash
-  if (!('serial' in navigator) || !window.isSecureContext) document.getElementById('secure-warn').hidden = false;
+  if (!(('serial' in navigator) || ('usb' in navigator)) || !window.isSecureContext) document.getElementById('secure-warn').hidden = false;
   document.getElementById('zip-input').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
     document.getElementById('zip-name').textContent = f.name;
@@ -1691,7 +1767,7 @@ function init() {
   document.getElementById('flash-left').addEventListener('click', () => flashSide('left'));
   document.getElementById('pick-boot').addEventListener('click', async () => {
     try {
-      const p = await navigator.serial.requestPort({ filters: [{ usbVendorId: BOOT_VID }] });
+      const p = await requestKeyboard([BOOT_VID]);
       document.getElementById('pick-boot').hidden = true;
       if (pendingBootResolve) { pendingBootResolve(p); pendingBootResolve = null; }
     } catch (e) { flashLog('ポートが選ばれませんでした'); }
