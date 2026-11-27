@@ -323,7 +323,14 @@ td.num { font-family: var(--font-key); font-variant-numeric: tabular-nums; white
     <div class="panel">
       <h2>2. 書き込む</h2>
       <p class="muted" style="margin:0">書き込む側<b>だけ</b>をUSBでPC（またはスマホ）につないでください（スイッチはONのままでOK）。ボタンを押すと機器の選択画面が出るので、torabo-tsuki を選びます。途中で通信が切れても、自動で続きから再開します。</p>
-      <p class="msg" id="usb-note" hidden>スマホでは：USB-C ケーブルでキーボードとスマホを直接つなぎます。<b>左手は、スイッチをOFFにしてからつないでください</b>（ONのままだと Android がつかんでしまい、書き込み用の状態に切り替えられません。右手はONのままでOK）。途中で「ブートローダーを選ぶ」ボタンが出たら押して、もう一度機器を選んでください（キーボードが書き込み用の状態に切り替わるため）。スマホが「USBドライブをフォーマット」などと聞いてきても、<b>フォーマットはしないで</b>閉じてください。</p>
+      <label class="field" style="max-width:340px">接続方法
+        <select id="link-mode">
+          <option value="auto">自動（おすすめ）</option>
+          <option value="usb">USB（Android のスマホ・タブレット）</option>
+          <option value="serial">シリアル（PC の Chrome / Edge）</option>
+        </select>
+      </label>
+      <p class="msg" id="usb-note" hidden>スマホ・タブレットでは：USB-C ケーブルでキーボードとスマホを直接つなぎます。<b>左手は、スイッチをOFFにしてからつないでください</b>（ONのままだと Android がつかんでしまい、書き込み用の状態に切り替えられません。右手はONのままでOK）。途中で「ブートローダーを選ぶ」ボタンが出たら押して、もう一度機器を選んでください（キーボードが書き込み用の状態に切り替わるため）。スマホが「USBドライブをフォーマット」などと聞いてきても、<b>フォーマットはしないで</b>閉じてください。</p>
       <div class="row">
         <button class="btn primary" id="flash-right" disabled>右手（トラックボール側）に書き込む</button>
         <button class="btn" id="flash-left" disabled>左手に書き込む</button>
@@ -1381,8 +1388,21 @@ const ZMK_VID = 0x1d50, BOOT_VID = 0x1915;
 let pendingBootResolve = null;
 // Web Serial on PC. Android Chrome also has navigator.serial, but it only finds Bluetooth
 // devices (the chooser says "no serial port found"), so Android always uses WebUSB.
-const isAndroid = /Android/i.test(navigator.userAgent) || !!(navigator.userAgentData && navigator.userAgentData.platform === 'Android');
-const useUsb = ('usb' in navigator) && (isAndroid || !('serial' in navigator));
+// Android tablets open sites in "desktop mode" and report plain Linux, so a touch screen on
+// non-ChromeOS Linux also counts as Android. The user can override it on the flash tab.
+const UA = navigator.userAgent;
+const isAndroid = /Android/i.test(UA) || !!(navigator.userAgentData && navigator.userAgentData.platform === 'Android')
+  || (/Linux/i.test(UA) && !/CrOS/.test(UA) && navigator.maxTouchPoints > 1);
+const LINK_KEY = 'torabo-studio-link';
+let linkMode = 'auto'; try { linkMode = localStorage.getItem(LINK_KEY) || 'auto'; } catch (e) {}
+let useUsb = false;
+function decideLink() {
+  if (linkMode === 'usb') useUsb = 'usb' in navigator;
+  else if (linkMode === 'serial') useUsb = !('serial' in navigator) && ('usb' in navigator);
+  else useUsb = ('usb' in navigator) && (isAndroid || !('serial' in navigator));
+  const note = document.getElementById('usb-note'); if (note) note.hidden = !useUsb;
+}
+decideLink();
 const vendorOf = (x) => useUsb ? x.vendorId : x.getInfo().usbVendorId;
 const makeLink = (x) => useUsb ? new UsbLink(x) : new SerialLink(x);
 function requestKeyboard(vendors) {
@@ -1729,7 +1749,12 @@ function init() {
     document.getElementById('secure-warn-text').textContent = 'このブラウザはUSBへの書き込みに対応していません。Android は Chrome で開いてください（iPhone は書き込みできないので、PCのアプリで「GitHub の最新ビルドを取得」→ 書き込み）。';
   }
   if (hasServer || onPhoneSite) document.getElementById('latest-build').hidden = false;
-  if (useUsb) document.getElementById('usb-note').hidden = false;
+  decideLink();
+  const linkSel = document.getElementById('link-mode'); linkSel.value = linkMode;
+  linkSel.addEventListener('change', () => {
+    linkMode = linkSel.value; try { localStorage.setItem(LINK_KEY, linkMode); } catch (e) {}
+    decideLink(); flashLog('接続方法：' + (useUsb ? 'USB（WebUSB）' : 'シリアル（Web Serial）'));
+  });
   if (!syncMeta()) setSyncMeta({ sha: null, dirty: loadedFromStorage });
   document.getElementById('export-project').addEventListener('click', () => download('torabo_studio_project.json', JSON.stringify(state, null, 2), 'application/json'));
   document.getElementById('import-project').addEventListener('change', async e => {
