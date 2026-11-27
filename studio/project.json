@@ -525,7 +525,7 @@
   "ltTapping": 200,
   "ltQuick": 150,
   "scrollDiv": 6,
-  "vscrollDiv": 6,
+  "vscrollDiv": 3,
   "zoomDiv": 12,
   "preciseDiv": 3,
   "escPositions": "0 1",
