@@ -323,7 +323,7 @@ td.num { font-family: var(--font-key); font-variant-numeric: tabular-nums; white
     <div class="panel">
       <h2>2. 書き込む</h2>
       <p class="muted" style="margin:0">書き込む側<b>だけ</b>をUSBでPC（またはスマホ）につないでください（スイッチはONのままでOK）。ボタンを押すと機器の選択画面が出るので、torabo-tsuki を選びます。途中で通信が切れても、自動で続きから再開します。</p>
-      <p class="msg" id="usb-note" hidden>スマホでは：USB-C ケーブルでキーボードとスマホを直接つなぎます。途中で「ブートローダーを選ぶ」ボタンが出たら押して、もう一度機器を選んでください（キーボードが書き込み用の状態に切り替わるため）。スマホが「USBドライブをフォーマット」などと聞いてきても、<b>フォーマットはしないで</b>閉じてください。</p>
+      <p class="msg" id="usb-note" hidden>スマホでは：USB-C ケーブルでキーボードとスマホを直接つなぎます。<b>左手は、スイッチをOFFにしてからつないでください</b>（ONのままだと Android がつかんでしまい、書き込み用の状態に切り替えられません。右手はONのままでOK）。途中で「ブートローダーを選ぶ」ボタンが出たら押して、もう一度機器を選んでください（キーボードが書き込み用の状態に切り替わるため）。スマホが「USBドライブをフォーマット」などと聞いてきても、<b>フォーマットはしないで</b>閉じてください。</p>
       <div class="row">
         <button class="btn primary" id="flash-right" disabled>右手（トラックボール側）に書き込む</button>
         <button class="btn" id="flash-left" disabled>左手に書き込む</button>
@@ -1417,7 +1417,12 @@ async function flashSide(side) {
     let boot = port;
     if (vendorOf(port) === ZMK_VID) {
       flashLog('キーボードをブートローダーに切り替えています…');
-      await makeLink(port).touch1200();
+      try { await makeLink(port).touch1200(); }
+      catch (e) {
+        if (!useUsb) throw e;
+        // Android grabs the serial interface of a keyboard that has no HID part (the left half)
+        throw new Error('書き込み用の状態に切り替えられませんでした（' + e.message + '）。USBを抜いて、キーボードのスイッチをOFFにしてからつなぎ直し、もう一度押してください。');
+      }
       await sleep(3000);
       boot = await findBootPort();
       if (!boot) boot = await askBootPort();
