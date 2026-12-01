@@ -65,7 +65,7 @@ code { background: var(--mod); padding: 0 5px; border-radius: 4px; }
 .msg.err { color: var(--warn); }
 
 /* keyboard plate */
-.board-scroll { overflow-x: auto; }
+.board-scroll { overflow-x: auto; padding-bottom: max(18px, 3%); } /* room for the tilted thumb keys */
 .board { position: relative; width: 100%; min-width: 560px; aspect-ratio: 1450 / 480; container-type: inline-size; }
 .key {
   position: absolute; width: calc(100% * 96 / 1450); height: calc(100% * 96 / 480); margin: calc(100% * 2 / 1450);
@@ -91,6 +91,37 @@ code { background: var(--mod); padding: 0 5px; border-radius: 4px; }
 .key .pos { position: absolute; top: 1px; left: 3px; font-size: .7cqw; color: var(--ghost); font-family: var(--font-key); }
 .ball { position: absolute; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #a8f0b8, var(--ball) 55%, #1d7a3a); box-shadow: inset 0 -6px 14px rgba(0,0,0,.25); }
 .ball span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1cqw; color: #0b2a14; font-weight: 700; }
+
+/* combos: key map, "press these -> get this" line, editor */
+.combo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+.combo-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.combo-card.editing { border-color: var(--sel); }
+.combo-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.combo-line .op { color: var(--muted); }
+.cap { display: inline-grid; place-items: center; min-width: 42px; min-height: 40px; padding: 3px 9px; border: 1px solid var(--cap-edge); border-bottom-width: 3px; border-radius: 7px; background: var(--cap); text-align: center; }
+.cap b { font-family: var(--font-key); line-height: 1.2; }
+.cap small { color: var(--muted); font-size: 11px; line-height: 1.2; }
+.cap.in { background: var(--sel); border-color: var(--sel); color: #1d1600; }
+.cap.out { border-color: var(--legend); }
+.cap.out b { color: var(--legend); }
+.cap.empty { border-style: dashed; background: transparent; color: var(--muted); }
+.combo-map { position: relative; width: 100%; container-type: inline-size; }
+.combo-map .key { width: auto; height: auto; margin: 0; font: inherit; }
+.combo-map.mini .key { border-width: 1px; border-radius: 3px; padding: 0; }
+.combo-map .key.on { background: var(--sel); border-color: var(--sel); }
+.combo-map .key.on .main { color: #1d1600; }
+.combo-map.pick .key { cursor: pointer; touch-action: manipulation; }
+.combo-map.pick .key:hover { border-color: var(--legend); }
+.combo-map.pick .main { font-size: 3.2cqw; }
+.combo-map.pick .main.jp { font-size: 2.5cqw; }
+.combo-halves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.combo-editor { border: 2px solid var(--sel); border-radius: 12px; padding: 14px; display: grid; gap: 14px; scroll-margin-top: 12px; min-width: 0; }
+.combo-editor h3 { margin: 0; }
+.combo-preview { position: sticky; top: 0; z-index: 2; background: var(--paper); padding-block: 8px; border-bottom: 1px solid var(--line); }
+.combo-map .ball { pointer-events: none; }
+.combo-step { display: grid; gap: 8px; min-width: 0; }
+.pick-grid button[aria-pressed="true"] { background: var(--legend); border-color: var(--legend); color: var(--hold-fg); }
+.pick-grid button[aria-pressed="true"] small { color: var(--hold-fg); }
 
 /* key picker */
 .picker { display: grid; gap: 10px; }
@@ -157,7 +188,11 @@ td.num { font-family: var(--font-key); font-variant-numeric: tabular-nums; white
   section.layer .notes { grid-area: notes; font-size: 7.5pt; line-height: 1.4; padding-left: 1em; }
   .board { min-width: 0; }
   .legend-row { font-size: 8.5pt; }
-  .flow { grid-template-columns: repeat(6, 1fr); } .step span { font-size: 8.5pt; }
+  .flow { grid-template-columns: repeat(auto-fit, minmax(21mm, 1fr)); gap: 6px; } .step { padding-left: 6px; } .step b { font-size: 8.5pt; } .step span { font-size: 7.5pt; }
+  .board-scroll { padding-bottom: 0; }
+  .combo-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .combo-card { break-inside: avoid; padding: 6px 8px; gap: 5px; }
+  .cap { min-width: 30px; min-height: 28px; padding: 1px 6px; }
   table { font-size: 9pt; } th, td { padding: 3px 6px; }
   .manual .notes { gap: 2px; font-size: 9pt; }
 }
@@ -236,9 +271,11 @@ td.num { font-family: var(--font-key); font-variant-numeric: tabular-nums; white
 
     <div class="panel">
       <h2>同時押し（コンボ）</h2>
-      <div class="muted">ここに登録したキーを「同時押しの猶予」以内に一緒に押すと、押した順番に関係なく割り当てたキーが出ます。例：Sym（キー36）と G（キー14）→ <code>&amp;kp MINUS</code>。G を Sym より一瞬早く押しても g にならず、ー（-）が出ます。Esc の Q＋W は上の設定欄で変えられます。</div>
-      <div id="combo-list" style="display:grid; gap:8px"></div>
-      <div class="row"><button class="btn" id="combo-add">同時押しを追加</button></div>
+      <div class="muted">選んだキーをほぼ同時に押すと、別の文字や機能が出ます。押す順番はどちらが先でもかまいません。どのレイヤーでも働きます。</div>
+      <div class="row"><button class="btn primary" id="combo-add">＋ 同時押しを追加</button></div>
+      <div class="msg" id="combo-msg" role="status" hidden></div>
+      <div id="combo-editor-slot"></div>
+      <div id="combo-list" class="combo-grid"></div>
     </div>
 
     <div class="panel" id="gh-panel">
@@ -939,14 +976,17 @@ function renderKeyPanel() {
     btn.appendChild(document.createTextNode(lb.main || bind));
     if (lb.sub) btn.appendChild(el('small', null, lb.sub));
     btn.addEventListener('click', () => {
-      let v = bind;
-      const mod = document.getElementById('combo-mod').value;
-      const m = bind.match(/^&kp (\w+)$/);
-      if (mod && m) v = '&kp ' + mod + '(' + m[1] + ')' + (mod.includes('(') ? ')' : '');
-      setBinding(v);
+      setBinding(withModifier(bind, document.getElementById('combo-mod').value));
     });
     grid.appendChild(btn);
   });
+}
+
+// "&kp C" + "LC" -> "&kp LC(C)"; anything that is not a plain key stays as it is
+const isPlainKey = (bind) => /^&kp \w+$/.test(bind);
+function withModifier(bind, mod) {
+  if (!mod || !isPlainKey(bind)) return bind;
+  return '&kp ' + mod + '(' + bind.slice(4) + ')' + (mod.includes('(') ? ')' : '');
 }
 
 function validateBinding(v) {
@@ -974,71 +1014,248 @@ const SETTING_FIELDS = [
   ['amlTimeout', 'オートマウスが続く時間 (ms)'], ['amlIdle', '打鍵直後に反応しない時間 (ms)'],
   ['scrollDiv', 'スクロールの遅さ (1/n)'], ['vscrollDiv', '縦スクロールの遅さ (1/n)'], ['zoomDiv', 'ズームの遅さ (1/n)'], ['preciseDiv', '精密モードの遅さ (1/n)'],
   ['ltTapping', '親指タップ/長押しの判定 (ms)'], ['ltQuick', '連打判定 (ms)'],
-  ['escPositions', 'Esc同時押しのキー番号'], ['escTimeout', 'Esc同時押しの猶予 (ms)'], ['escIdle', 'Esc：打鍵直後に反応しない (ms)'],
+  ['escIdle', 'Esc同時押し：打鍵直後に反応しない (ms)'],
 ];
 function renderSettings() {
   const box = document.getElementById('settings-fields');
   if (box.childElementCount) { SETTING_FIELDS.forEach(([k]) => { const i = document.getElementById('set-' + k); if (document.activeElement !== i) i.value = state.settings[k]; }); return; }
   SETTING_FIELDS.forEach(([k, label]) => {
     const f = el('label', 'field'); f.style.flex = '1 1 180px'; f.textContent = label;
-    const inp = el('input'); inp.id = 'set-' + k; inp.type = k === 'escPositions' ? 'text' : 'number'; inp.min = 0; inp.value = state.settings[k];
+    const inp = el('input'); inp.id = 'set-' + k; inp.type = 'number'; inp.min = 0; inp.value = state.settings[k];
     inp.addEventListener('change', () => {
-      pushUndo();
-      if (k === 'escPositions') {
-        const ps = inp.value.trim().split(/\s+/).map(Number);
-        if (ps.length < 2 || ps.some(n => !Number.isInteger(n) || n < 0 || n >= NKEYS)) { inp.value = state.settings[k]; return; }
-        state.settings[k] = ps.join(' ');
-      } else {
-        const n = Math.max(k.endsWith('Div') ? 1 : 0, Math.round(Number(inp.value)));
-        if (Number.isNaN(n)) { inp.value = state.settings[k]; return; }
-        state.settings[k] = n;
-      }
+      const n = Math.max(k.endsWith('Div') ? 1 : 0, Math.round(Number(inp.value)));
+      if (Number.isNaN(n)) { inp.value = state.settings[k]; return; }
+      pushUndo(); state.settings[k] = n;
       save(); renderEdit();
     });
     f.appendChild(inp); box.appendChild(f);
   });
 }
 
-function comboTitle(c) {
-  const keys = c.positions.split(' ').map(p => baseKeyName(Number(p))).join('＋');
-  const out = keyLabel(c.binding, mode, state);
-  return keys + ' → ' + (out.main || c.binding);
+/* ---- combos ---- */
+const comboKeys = (c) => c.positions.split(' ').map(Number);
+const ESC_BINDING = '&kp ESC';
+// Everything that is pressed together, Esc first (its keys and timing live in settings)
+function allCombos() {
+  const s = state.settings;
+  return [{ ref: 'esc', positions: s.escPositions, binding: ESC_BINDING, timeout: s.escTimeout }]
+    .concat((state.combos || []).map(c => ({ ref: c, positions: c.positions, binding: c.binding, timeout: c.timeout })));
+}
+function outputLabel(binding) {
+  const l = keyLabel(binding, mode, state);
+  // typing kana on a JIS layout turns this key into the long vowel mark
+  const sub = binding === '&kp MINUS' && mode === 'jis' ? 'かな入力では ー' : l.sub;
+  return { main: l.main || binding, sub };
+}
+function cap(cls, main, sub) {
+  const c = el('span', 'cap ' + cls); c.appendChild(el('b', null, main));
+  if (sub) c.appendChild(el('small', null, sub));
+  return c;
+}
+function comboLine(positions, binding) {
+  const line = el('div', 'combo-line');
+  if (!positions.length) line.appendChild(cap('empty', 'キーを選ぶ'));
+  positions.forEach((p, i) => { if (i) line.appendChild(el('span', 'op', '＋')); line.appendChild(cap('in', baseKeyName(p))); });
+  line.appendChild(el('span', 'op', '→'));
+  if (binding) { const o = outputLabel(binding); line.appendChild(cap('out', o.main, o.sub)); }
+  else line.appendChild(cap('empty', '出すものを選ぶ'));
+  return line;
+}
+
+// Keyboard outline with the combo keys lit. view = [left edge, width] in 1/100 key units.
+// With onToggle the keys become buttons (used by the editor, one map per hand).
+function drawComboMap(box, view, positions, onToggle) {
+  const [x0, w] = view, h = 515, on = new Set(positions);
+  box.textContent = ''; box.classList.add('combo-map', onToggle ? 'pick' : 'mini');
+  box.style.aspectRatio = w + ' / ' + h;
+  POS.forEach(([x, y, rot = 0, rx, ry], i) => {
+    if (NO_SWITCH.has(i) || x < x0 || x >= x0 + w) return;
+    const k = el(onToggle ? 'button' : 'div', 'key' + (on.has(i) ? ' on' : ''));
+    k.style.left = ((x + 2 - x0) / w * 100) + '%'; k.style.top = ((y + 2) / h * 100) + '%';
+    k.style.width = (96 / w * 100) + '%'; k.style.height = (96 / h * 100) + '%';
+    if (rot) { k.style.transformOrigin = (rx - x) + '% ' + (ry - y) + '%'; k.style.transform = 'rotate(' + rot + 'deg)'; }
+    if (onToggle) {
+      const name = baseKeyName(i), main = el('div', 'main', name);
+      if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(name) && name.length > 1) main.classList.add('jp');
+      k.type = 'button'; k.appendChild(main);
+      k.setAttribute('aria-label', name); k.setAttribute('aria-pressed', String(on.has(i)));
+      k.addEventListener('click', () => {
+        const now = onToggle(i); // only this key changes, so the page does not jump while picking
+        k.classList.toggle('on', now); k.setAttribute('aria-pressed', String(now));
+      });
+    }
+    box.appendChild(k);
+  });
+  if (x0 + w > 1227) { // the trackball, so the right hand is easy to recognise
+    const ball = el('div', 'ball');
+    ball.style.left = ((1052 - x0) / w * 100) + '%'; ball.style.top = (300 / h * 100) + '%';
+    ball.style.width = (175 / w * 100) + '%'; ball.style.height = (175 / h * 100) + '%';
+    box.appendChild(ball);
+  }
+}
+const WHOLE_VIEW = [0, 1450], HAND_VIEWS = [['左手', [0, 670]], ['右手', [780, 670]]];
+
+function comboCard(c) {
+  const card = el('div', 'combo-card');
+  card.appendChild(comboLine(comboKeys(c), c.binding));
+  const map = el('div'); map.setAttribute('role', 'img'); map.setAttribute('aria-label', comboTitle(c));
+  drawComboMap(map, WHOLE_VIEW, comboKeys(c));
+  card.appendChild(map);
+  return card;
+}
+function comboTitle(c) { return comboKeys(c).map(baseKeyName).join('＋') + ' → ' + outputLabel(c.binding).main; }
+function comboMsg(text, err) {
+  const m = document.getElementById('combo-msg'); m.hidden = !text; m.className = 'msg' + (err ? ' err' : ''); m.textContent = text || '';
 }
 
 function renderCombos() {
+  // undo, import or sync may have replaced the combo being edited
+  if (comboDraft && comboDraft.ref && comboDraft.ref !== 'esc' && !(state.combos || []).includes(comboDraft.ref)) comboDraft = null;
   const box = document.getElementById('combo-list'); box.textContent = '';
-  (state.combos || []).forEach((c, i) => {
-    const row = el('div', 'row'); row.style.alignItems = 'end';
-    row.appendChild(el('b', null, comboTitle(c))).style.flex = '1 1 160px';
-    const field = (label, value, type, apply, width) => {
-      const f = el('label', 'field'); f.style.flex = '0 1 ' + width; f.textContent = label;
-      const inp = el('input'); inp.type = type; inp.value = value; if (type === 'number') inp.min = 10;
-      inp.addEventListener('change', () => {
-        const err = apply(inp.value.trim());
-        if (err) { ioMsg(err, true); renderCombos(); return; }
-        save(); renderCombos();
+  allCombos().forEach(c => {
+    const card = comboCard(c);
+    if (comboDraft && comboDraft.ref === c.ref) card.classList.add('editing');
+    const row = el('div', 'row');
+    row.appendChild(el('span', 'muted', c.timeout + ' ms 以内')); row.appendChild(el('span', 'spacer'));
+    const edit = el('button', 'btn', '編集'); edit.setAttribute('aria-label', comboTitle(c) + ' を編集');
+    edit.addEventListener('click', () => openComboEditor(c));
+    row.appendChild(edit);
+    if (c.ref !== 'esc') {
+      const del = el('button', 'btn warn', '削除'); del.setAttribute('aria-label', comboTitle(c) + ' を削除');
+      del.addEventListener('click', () => {
+        const title = comboTitle(c);
+        pushUndo(); state.combos.splice(state.combos.indexOf(c.ref), 1); save(); renderCombos();
+        comboMsg('「' + title + '」を削除しました（「元に戻す」で戻せます）。');
       });
-      f.appendChild(inp); row.appendChild(f);
-    };
-    field('キー番号（空白区切り）', c.positions, 'text', v => {
-      const ps = v.split(/\s+/).map(Number);
-      if (ps.length < 2 || ps.some(n => !Number.isInteger(n) || n < 0 || n >= NKEYS || NO_SWITCH.has(n))) return 'キー番号は 0〜43 の中から2つ以上（40・41 は使えません）';
-      pushUndo(); c.positions = ps.join(' ');
-    }, '170px');
-    field('出すキー（ZMKの書き方）', c.binding, 'text', v => {
-      const p = validateBinding(v); if (p && !/知らない書き方/.test(p)) return p;
-      pushUndo(); c.binding = v.replace(/\s+/g, ' ');
-    }, '190px');
-    field('猶予 (ms)', c.timeout, 'number', v => {
-      const n = Math.round(Number(v)); if (!(n >= 10)) return '猶予は 10ms 以上にしてください';
-      pushUndo(); c.timeout = n;
-    }, '90px');
-    const del = el('button', 'btn warn', '削除');
-    del.addEventListener('click', () => { pushUndo(); state.combos.splice(i, 1); save(); renderCombos(); });
-    row.appendChild(del);
-    box.appendChild(row);
+      row.appendChild(del);
+    }
+    card.appendChild(row); box.appendChild(card);
   });
-  if (!(state.combos || []).length) box.appendChild(el('div', 'muted', '登録なし'));
+  renderComboEditor();
+}
+
+// Unsaved edit: ref = the combo being edited, 'esc', or null for a new one
+let comboDraft = null;
+function openComboEditor(c) {
+  comboDraft = c ? { ref: c.ref, positions: comboKeys(c), base: c.binding, mod: '', timeout: c.timeout }
+                 : { ref: null, positions: [], base: '', mod: '', timeout: 50 };
+  comboDraft.cat = (c && Object.keys(CATALOG).find(k => CATALOG[k].includes(c.binding))) || '文字';
+  comboMsg(''); renderCombos();
+  document.getElementById('combo-editor-slot').scrollIntoView({ block: 'start' });
+}
+
+function renderComboEditor() {
+  const slot = document.getElementById('combo-editor-slot'); slot.textContent = '';
+  const d = comboDraft; if (!d) return;
+  const fixed = d.ref === 'esc';
+  const output = () => withModifier(d.base, d.mod);
+  const ed = el('div', 'combo-editor');
+  ed.appendChild(el('h3', null, fixed ? 'Esc の同時押しを編集' : d.ref ? '同時押しを編集' : '同時押しを追加'));
+  const preview = el('div', 'combo-preview'); preview.setAttribute('aria-live', 'polite'); ed.appendChild(preview);
+  const showPreview = () => { preview.textContent = ''; preview.appendChild(comboLine(d.positions, output())); };
+  const step = (title, hint) => {
+    const s = el('div', 'combo-step'); s.appendChild(el('h3', null, title));
+    if (hint) s.appendChild(el('div', 'muted', hint));
+    ed.appendChild(s); return s;
+  };
+
+  // 1. keys
+  const s1 = step('1. 同時に押すキーを選ぶ', '2つ以上タップしてください。もう一度タップすると外れます。キーの名前は Base レイヤーのものです。');
+  const halves = el('div', 'combo-halves');
+  HAND_VIEWS.forEach(([name, view]) => {
+    const hand = el('div'); hand.appendChild(el('div', 'muted', name));
+    const map = el('div'); map.setAttribute('role', 'group'); map.setAttribute('aria-label', name + 'のキー');
+    drawComboMap(map, view, d.positions, (i) => {
+      const at = d.positions.indexOf(i);
+      if (at >= 0) d.positions.splice(at, 1); else d.positions.push(i);
+      showPreview(); return at < 0;
+    });
+    hand.appendChild(map); halves.appendChild(hand);
+  });
+  s1.appendChild(halves);
+
+  // 2. output
+  const s2 = step('2. 出すものを選ぶ', fixed ? 'これは Esc 専用です。変えられるのは、押すキーと時間だけです。' : null);
+  if (!fixed) {
+    const cats = el('div', 'pick-cats'), grid = el('div', 'pick-grid');
+    const modField = el('label', 'field', 'Shift / Ctrl などと組み合わせる'), modSel = el('select');
+    Array.from(document.getElementById('combo-mod').options).forEach(o => { const c = el('option', null, o.textContent); c.value = o.value; modSel.appendChild(c); });
+    modSel.value = d.mod; modField.appendChild(modSel);
+    const raw = el('input', 'mono'); raw.type = 'text';
+    const sync = () => {
+      const plain = isPlainKey(d.base);
+      modSel.disabled = !!d.base && !plain;
+      if (modSel.disabled) { d.mod = ''; modSel.value = ''; }
+      grid.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.title === d.base || b.title === output())));
+      raw.value = output(); showPreview();
+    };
+    const fill = () => {
+      cats.textContent = ''; grid.textContent = '';
+      Object.keys(CATALOG).forEach(name => {
+        const b = el('button', 'chip', name); b.type = 'button'; b.setAttribute('aria-pressed', String(name === d.cat));
+        b.addEventListener('click', () => { d.cat = name; fill(); });
+        cats.appendChild(b);
+      });
+      CATALOG[d.cat].forEach(bind => {
+        const l = outputLabel(bind), b = el('button'); b.type = 'button'; b.title = bind;
+        b.appendChild(document.createTextNode(l.main));
+        if (l.sub) b.appendChild(el('small', null, l.sub));
+        b.addEventListener('click', () => { d.base = bind; sync(); });
+        grid.appendChild(b);
+      });
+      sync();
+    };
+    modSel.addEventListener('change', () => { d.mod = modSel.value; sync(); });
+    raw.addEventListener('change', () => { d.base = raw.value.trim().replace(/\s+/g, ' '); d.mod = ''; modSel.value = ''; sync(); });
+    s2.appendChild(cats); s2.appendChild(grid); s2.appendChild(modField);
+    const more = el('details'); more.appendChild(el('summary', 'muted', '一覧にないものを ZMK の書き方で指定'));
+    const rawField = el('label', 'field', '例：&kp LC(LS(T))'); rawField.appendChild(raw); more.appendChild(rawField);
+    s2.appendChild(more);
+    fill();
+  }
+
+  // 3. timing
+  const s3 = step('3. 同時とみなす時間', '長くすると出しやすくなりますが、普通に続けて打ったときの誤爆も増えます。まずは 40〜60 ms がおすすめです。');
+  const timeField = el('label', 'field'), timeText = el('span'), range = el('input');
+  range.type = 'range'; range.min = 10; range.max = Math.max(150, d.timeout); range.step = 5; range.value = d.timeout; range.style.width = '100%';
+  const showTime = () => { timeText.textContent = d.timeout + ' ms'; };
+  range.addEventListener('input', () => { d.timeout = Number(range.value); showTime(); });
+  timeField.appendChild(timeText); timeField.appendChild(range); s3.appendChild(timeField);
+  showTime(); showPreview();
+
+  const err = el('div', 'msg err'); err.hidden = true; err.setAttribute('role', 'alert'); ed.appendChild(err);
+  const row = el('div', 'row'), ok = el('button', 'btn primary', '保存'), cancel = el('button', 'btn', 'キャンセル');
+  ok.addEventListener('click', () => {
+    const binding = output(), problem = comboProblem(d, binding);
+    if (problem) { err.hidden = false; err.textContent = problem; return; }
+    saveComboDraft(d, binding);
+  });
+  cancel.addEventListener('click', () => { comboDraft = null; renderCombos(); });
+  row.appendChild(ok); row.appendChild(cancel); ed.appendChild(row);
+  slot.appendChild(ed);
+}
+
+function comboProblem(d, binding) {
+  if (d.positions.length < 2) return '同時に押すキーを2つ以上選んでください。';
+  if (!binding) return '出すものを選んでください。';
+  if (d.ref !== 'esc') {
+    if (binding === '&trans' || binding === '&none' || /[<>;{}]/.test(binding)) return 'この内容は同時押しには使えません。';
+    const p = validateBinding(binding);
+    if (p && !/知らない書き方/.test(p)) return p;
+  }
+  const id = (ps) => ps.slice().sort((a, b) => a - b).join(' ');
+  const same = allCombos().find(c => c.ref !== d.ref && id(comboKeys(c)) === id(d.positions));
+  return same ? '同じキーの組み合わせがすでにあります（' + comboTitle(same) + '）。' : null;
+}
+
+function saveComboDraft(d, binding) {
+  const positions = d.positions.join(' ');
+  pushUndo();
+  if (d.ref === 'esc') { state.settings.escPositions = positions; state.settings.escTimeout = d.timeout; }
+  else if (d.ref) Object.assign(d.ref, { positions, binding, timeout: d.timeout });
+  else { state.combos = state.combos || []; state.combos.push({ positions, binding, timeout: d.timeout }); }
+  comboDraft = null; save(); renderCombos();
+  comboMsg('「' + comboTitle({ positions, binding }) + '」を保存しました。キーボードに反映するには、ビルドして書き込んでください。');
 }
 
 function download(name, text, type) {
@@ -1121,11 +1338,18 @@ function renderManual() {
   const tw = el('div', 'board-scroll'); tw.appendChild(tbl); am.appendChild(tw);
   root.appendChild(am);
 
+  const cs = el('section', 'panel'); cs.appendChild(el('h2', null, '同時押し'));
+  cs.appendChild(el('div', 'muted', '光っているキーをほぼ同時に押すと、矢印の先の文字や機能が出る。押す順番はどちらが先でもよい。'));
+  const cg = el('div', 'combo-grid');
+  allCombos().forEach(c => {
+    const card = comboCard(c);
+    card.appendChild(el('div', 'muted', c.timeout + ' ms 以内' + (c.ref === 'esc' ? '。打鍵直後の ' + (s.escIdle / 1000) + ' 秒は反応しない' : '')));
+    cg.appendChild(card);
+  });
+  cs.appendChild(cg); root.appendChild(cs);
+
   const tips = el('section', 'panel'); tips.appendChild(el('h2', null, '覚えておくと便利なこと'));
-  const escKeys = s.escPositions.split(' ').map(p => baseKeyName(Number(p))).join(' と ');
   const tl = el('ul', 'notes');
-  tl.appendChild(el('li', null, 'Esc：' + escKeys + ' を同時に押す（打鍵直後の ' + (s.escIdle / 1000) + ' 秒は反応しない）。'));
-  (state.combos || []).forEach(c => tl.appendChild(el('li', null, '同時押し：' + comboTitle(c) + '（押す順番はどちらが先でもよい）。')));
   (state.tips || []).filter(t => t.trim()).forEach(t => tl.appendChild(el('li', null, t)));
   tips.appendChild(tl);
   const ta = el('textarea', 'no-print'); ta.value = (state.tips || []).join('\n'); ta.setAttribute('aria-label', '便利メモを編集（1行に1項目）');
@@ -1718,11 +1942,7 @@ function init() {
   });
   document.getElementById('fork-url').addEventListener('change', e => { state.forkUrl = e.target.value.trim() || DEFAULT_FORK; save(); renderEdit(); refreshGhStatus(); });
   document.getElementById('gh-build').addEventListener('click', ghBuild);
-  document.getElementById('combo-add').addEventListener('click', () => {
-    pushUndo(); state.combos = state.combos || [];
-    state.combos.push({ positions: '0 10', binding: '&kp ESC', timeout: 50 });
-    save(); renderCombos(); ioMsg('同時押しを追加しました。キー番号と出すキーを書き換えてください。');
-  });
+  document.getElementById('combo-add').addEventListener('click', () => openComboEditor(null));
   document.getElementById('gh-token-save').addEventListener('click', async () => {
     const inp = document.getElementById('gh-token'); const v = inp.value.trim(); inp.value = '';
     if (!v) return;
