@@ -150,7 +150,7 @@
     "&bt BT_SEL 3",
     "&bt BT_SEL 4",
     "&bt BT_CLR",
-    "&bt BT_CLR",
+    "&kp LC(LS(M))",
     "&kp END",
     "&kp PG_DN",
     "&kp LEFT",
