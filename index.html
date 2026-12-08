@@ -811,6 +811,9 @@ function kpLabel(arg, mode) {
   }
   if (arg === 'LG(LS(S))') return { main: 'スクショ', sub: 'Win+Shift+S', kind: 'key' };
   if (arg === 'LG(P)') return { main: '画面', sub: '複製/拡張 Win+P', kind: 'key' };
+  if (arg === 'LC(LS(M))') return { main: 'マイク', sub: 'Teams Ctrl+Shift+M', kind: 'key' };
+  if (arg === 'LC(SPACE)') return { main: '話す', sub: '押す間 Ctrl+Space', kind: 'key' };
+  if (arg === 'LG(LA(K))') return { main: 'マイク', sub: 'Win+Alt+K', kind: 'key' };
   if (arg === 'LC(LA(DEL))') return { main: 'C+A+Del', sub: '1キーで', kind: 'key' };
   return { main: mods.map(x => MODNAME[x]).join('+') + '+' + codeLabel(code, mode), kind: 'key' };
 }
@@ -832,7 +835,7 @@ const CATALOG = {
   'マウス': ['&mkp LCLK','&mkp MCLK','&mkp RCLK','&mkp MB4','&mkp MB5','&mo SCROLL','&mo VSCROLL','&mo PRECISE','&zoom_hold','&tog MOUSE'],
   'レイヤー': ['&mo SYM','&mo FUNC','&mo NUM','&lt SYM INT5','&lt FUNC INT4'],
   '接続': ['&bt BT_SEL 0','&bt BT_SEL 1','&bt BT_SEL 2','&bt BT_SEL 3','&bt BT_SEL 4','&bt BT_CLR','&out OUT_TOG','&out OUT_USB','&out OUT_BLE'],
-  'ショートカット': ['&kp LG(LS(S))','&kp LG(P)','&kp LC(LA(DEL))','&kp LC(Z)','&kp LC(X)','&kp LC(C)','&kp LC(V)','&kp LC(S)','&kp LC(A)','&kp LA(F4)','&kp LG(D)','&bootloader'],
+  'ショートカット': ['&kp LC(LS(M))','&kp LC(SPACE)','&kp LG(LA(K))','&kp LG(LS(S))','&kp LG(P)','&kp LC(LA(DEL))','&kp LC(Z)','&kp LC(X)','&kp LC(C)','&kp LC(V)','&kp LC(S)','&kp LC(A)','&kp LA(F4)','&kp LG(D)','&bootloader'],
 };
 const KNOWN_BEHAVIORS = new Set(['&kp','&mo','&lt','&tog','&to','&sk','&mkp','&bt','&out','&zoom_hold','&trans','&none','&bootloader','&sys_reset','&caps_word','&mt','&kt','&sl']);
 
