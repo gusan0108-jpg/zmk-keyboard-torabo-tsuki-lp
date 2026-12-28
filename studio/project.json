@@ -524,6 +524,8 @@
   "amlIdle": 200,
   "ltTapping": 200,
   "ltQuick": 150,
+  "debPress": 15,
+  "debRelease": 15,
   "scrollDiv": 6,
   "vscrollDiv": 3,
   "zoomDiv": 12,
