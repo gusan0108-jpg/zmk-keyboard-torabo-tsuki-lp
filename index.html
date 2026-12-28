@@ -1850,13 +1850,20 @@ async function ghBuild() {
     const old = await getFile('config/keymap.keymap');
     const c = await putFile('config/keymap.keymap', generateKeymap(state), old && old.sha, document.getElementById('gh-message').value.trim() || 'Update keymap from torabo-tsuki Studio');
     ghLog('Commit しました：' + c.commit.slice(0, 7));
-    let run = null; const t0 = Date.now();
+    let run = null, hinted = false; const t0 = Date.now();
     while (Date.now() - t0 < 20 * 60 * 1000) {
       await sleep(run ? 15000 : 5000);
       const runs = (await gh('GET', '/repos/' + forkRepo() + '/actions/runs?head_sha=' + c.commit + '&per_page=5')).workflow_runs || [];
       run = runs[0] || null;
       const mins = Math.floor((Date.now() - t0) / 60000), secs = Math.floor((Date.now() - t0) / 1000) % 60;
-      if (!run) { ghLog('ビルドの開始を待っています… ' + mins + '分' + secs + '秒'); continue; }
+      if (!run) {
+        ghLog('ビルドの開始を待っています… ' + mins + '分' + secs + '秒');
+        if (mins >= 2 && !hinted) { // GitHub switches Actions off on forks now and then; no run ever appears then
+          hinted = true;
+          ghLog('⚠ なかなか始まりません。GitHub がこのフォークの Actions を止めているかもしれません。https://github.com/' + forkRepo() + '/actions を開き、緑の「I understand my workflows…」ボタンが出ていたら押して、Build ZMK firmware → Run workflow を実行してください。');
+        }
+        continue;
+      }
       if (run.status !== 'completed') { ghLog('ビルド中（' + run.status + '）… ' + mins + '分' + secs + '秒'); continue; }
       if (run.conclusion !== 'success') {
         const jobs = (await gh('GET', '/repos/' + forkRepo() + '/actions/runs/' + run.id + '/jobs?per_page=50')).jobs || [];
