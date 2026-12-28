@@ -44,7 +44,7 @@
 
 /* Key chatter: how long a contact must stay closed / open before it counts. */
 &kscan0 {
-    debounce-press-ms = <15>;
+    debounce-press-ms = <5>;
     debounce-release-ms = <15>;
 };
 
