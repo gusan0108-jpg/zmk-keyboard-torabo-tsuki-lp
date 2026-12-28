@@ -459,6 +459,7 @@ const LAYER_DEFS = [
 ];
 const DEFAULT_SETTINGS = {
   amlTimeout: 1000, amlIdle: 200, ltTapping: 200, ltQuick: 150,
+  debPress: 5, debRelease: 15, // ZMK defaults to 5 / 5; 15 hides short contact breaks (one Enter arriving as two)
   scrollDiv: 6, vscrollDiv: 6, zoomDiv: 12, preciseDiv: 3,
   escPositions: '0 1', escTimeout: 40, escIdle: 150,
 };
@@ -525,6 +526,8 @@ function parseKeymap(text) {
   set('amlTimeout', num(/&zip_temp_layer\s+MOUSE\s+(\d+)/));
   set('ltTapping', num(/&lt\s*\{[\s\S]*?tapping-term-ms\s*=\s*<(\d+)>/));
   set('ltQuick', num(/&lt\s*\{[\s\S]*?quick-tap-ms\s*=\s*<(\d+)>/));
+  set('debPress', num(/&kscan0\s*\{[^}]*?debounce-press-ms\s*=\s*<(\d+)>/));
+  set('debRelease', num(/&kscan0\s*\{[^}]*?debounce-release-ms\s*=\s*<(\d+)>/));
   set('scrollDiv', num(/[^v]scroller\s*\{[\s\S]*?zip_scroll_scaler\s+1\s+(\d+)/));
   set('vscrollDiv', num(/vscroller\s*\{[\s\S]*?zip_scroll_scaler\s+1\s+(\d+)/));
   set('zoomDiv', num(/zoomer\s*\{[\s\S]*?zip_scroll_scaler\s+1\s+(\d+)/));
@@ -614,6 +617,12 @@ ${defines}   /* layer numbers follow the order of the layer nodes below */
 &zip_temp_layer {
     require-prior-idle-ms = <${s.amlIdle}>;
     excluded-positions = <${excludedPositions(state).join(' ')}>;
+};
+
+/* Key chatter: how long a contact must stay closed / open before it counts. */
+&kscan0 {
+    debounce-press-ms = <${s.debPress}>;
+    debounce-release-ms = <${s.debRelease}>;
 };
 
 /* Thumb layer keys: tap = keycode, hold = layer. */
@@ -851,6 +860,8 @@ function seedState() {
   parsed.layers.forEach(l => { l.how = SEED_META[l.id].how; l.notes = SEED_META[l.id].notes.slice(); l.labels = {}; });
   return { version: 1, layers: parsed.layers, settings: parsed.settings, combos: cloneCombos(DEFAULT_COMBOS), tips: SEED_TIPS.slice(), forkUrl: DEFAULT_FORK };
 }
+// Projects saved before a setting existed get its default value
+function fillSettings(s) { s.settings = Object.assign({}, DEFAULT_SETTINGS, s.settings); return s; }
 let loadedFromStorage = false;
 function load() {
   try {
@@ -858,7 +869,7 @@ function load() {
     if (s && s.layers && s.layers.length === LAYER_DEFS.length) {
       if (!Array.isArray(s.combos)) s.combos = cloneCombos(DEFAULT_COMBOS); // older saves: add the Sym+G combo
       loadedFromStorage = true;
-      return s;
+      return fillSettings(s);
     }
   } catch (e) {}
   return seedState();
@@ -1017,6 +1028,7 @@ const SETTING_FIELDS = [
   ['amlTimeout', 'オートマウスが続く時間 (ms)'], ['amlIdle', '打鍵直後に反応しない時間 (ms)'],
   ['scrollDiv', 'スクロールの遅さ (1/n)'], ['vscrollDiv', '縦スクロールの遅さ (1/n)'], ['zoomDiv', 'ズームの遅さ (1/n)'], ['preciseDiv', '精密モードの遅さ (1/n)'],
   ['ltTapping', '親指タップ/長押しの判定 (ms)'], ['ltQuick', '連打判定 (ms)'],
+  ['debRelease', '二重入力対策：離した判定 (ms)'], ['debPress', '二重入力対策：押した判定 (ms)'],
   ['escIdle', 'Esc同時押し：打鍵直後に反応しない (ms)'],
 ];
 function renderSettings() {
@@ -1026,7 +1038,8 @@ function renderSettings() {
     const f = el('label', 'field'); f.style.flex = '1 1 180px'; f.textContent = label;
     const inp = el('input'); inp.id = 'set-' + k; inp.type = 'number'; inp.min = 0; inp.value = state.settings[k];
     inp.addEventListener('change', () => {
-      const n = Math.max(k.endsWith('Div') ? 1 : 0, Math.round(Number(inp.value)));
+      let n = Math.max(k.endsWith('Div') ? 1 : 0, Math.round(Number(inp.value)));
+      if (k.startsWith('deb')) n = Math.min(n, 100); // longer would swallow real key presses
       if (Number.isNaN(n)) { inp.value = state.settings[k]; return; }
       pushUndo(); state.settings[k] = n;
       save(); renderEdit();
@@ -1336,6 +1349,7 @@ function renderManual() {
    ['ズームの速さ', '1/' + s.zoomDiv, '同じく、小さくすると速く拡大・縮小する。'],
    ['精密モードの速さ', '1/' + s.preciseDiv, '大きくするほど遅く、細かく動く。'],
    ['親指キーのタップ/長押しの判定', s.ltTapping + ' ms', 'これより長く押すと長押し（レイヤー）。'],
+   ['二重入力対策（離した判定）', s.debRelease + ' ms', '1回押して2回入るなら長く。長いほど素早い連打を拾いにくい。'],
   ].forEach(r => { const tr = el('tr'); tr.appendChild(el('td', null, r[0])); tr.appendChild(el('td', 'num', r[1])); tr.appendChild(el('td', null, r[2])); tb.appendChild(tr); });
   tbl.appendChild(tb);
   const tw = el('div', 'board-scroll'); tw.appendChild(tbl); am.appendChild(tw);
@@ -1784,7 +1798,7 @@ function adoptRemote(remote) {
   const s = JSON.parse(remote.text);
   if (!validProject(s)) throw new Error('GitHub 上の project.json の形式が違います');
   if (!Array.isArray(s.combos)) s.combos = [];
-  pushUndo(); state = s;
+  pushUndo(); state = fillSettings(s);
   try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
   setSyncMeta({ sha: remote.sha, dirty: false });
   renderAll(); setSaveState('GitHub と同期済み');
@@ -1989,7 +2003,7 @@ function init() {
   document.getElementById('export-project').addEventListener('click', () => download('torabo_studio_project.json', JSON.stringify(state, null, 2), 'application/json'));
   document.getElementById('import-project').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const s = JSON.parse(await f.text()); if (!s.layers || s.layers.length !== LAYER_DEFS.length) throw new Error('形式が違います（レイヤー数が合いません）'); if (!Array.isArray(s.combos)) s.combos = []; pushUndo(); state = s; save(); renderAll(); ioMsg('プロジェクトを開きました。'); }
+    try { const s = JSON.parse(await f.text()); if (!s.layers || s.layers.length !== LAYER_DEFS.length) throw new Error('形式が違います（レイヤー数が合いません）'); if (!Array.isArray(s.combos)) s.combos = []; pushUndo(); state = fillSettings(s); save(); renderAll(); ioMsg('プロジェクトを開きました。'); }
     catch (err) { ioMsg('開けませんでした：' + err.message, true); }
     e.target.value = '';
   });
